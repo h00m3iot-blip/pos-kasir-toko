@@ -1,0 +1,141 @@
+let cloudURL = localStorage.getItem('pos_cloud_url') || '';
+let namaToko = localStorage.getItem('pos_nama_toko') || 'TOKO FROZEN & SAYUR SEGAR';
+let pinOwner = localStorage.getItem('pos_pin_owner') || '1234';
+let sysCfg = JSON.parse(localStorage.getItem('pos_sys_cfg') || 'null') || {
+  nominalPerPoin: 10000, nilaiTukarPoin: 100, pembulatan: 0, feedStruk: 4, tema: 'DARK', kolomProduk: 4
+};
+
+let daftarProduk = JSON.parse(localStorage.getItem('pos_produk') || '[]');
+let daftarMember = JSON.parse(localStorage.getItem('pos_member') || '[]');
+let daftarSupplier = JSON.parse(localStorage.getItem('pos_supplier') || '[]');
+let antreanCloud = JSON.parse(localStorage.getItem('pos_antrean') || '[]');
+let riwayatTransaksi = JSON.parse(localStorage.getItem('pos_riwayat') || '[]');
+let daftarHutangPiutang = JSON.parse(localStorage.getItem('pos_hp') || '[]');
+let keranjangHold = JSON.parse(localStorage.getItem('pos_hold') || '[]');
+let strukTerakhir = JSON.parse(localStorage.getItem('pos_struk_terakhir') || 'null');
+
+if (daftarProduk.length === 0) {
+  daftarProduk = [
+    { barcode: '899001', nama: 'Sosis Sapi Bakar Jumbo 1Kg', satuan: 'Pack', beli: 38000, jual: 45000, grosir: 42000, minGrosir: 3, stok: 25, kategori: 'Nugget & Sosis', exp: '2027-05-01' },
+    { barcode: '899002', nama: 'Bakso Sapi Halus 500g', satuan: 'Pack', beli: 26000, jual: 32000, grosir: 30000, minGrosir: 5, stok: 18, kategori: 'Bakso & Olahan', exp: '2027-04-12' },
+    { barcode: '899003', nama: 'Bawang Merah Segar (Per Kg)', satuan: 'Kg', beli: 32000, jual: 40000, grosir: 37000, minGrosir: 5, stok: 12.5, kategori: 'Sayuran Segar', exp: '-' }
+  ];
+}
+
+const fmtRp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+const waktuSekarang = () => {
+  const d = new Date();
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+let toastTimer;
+function tampilToast(pesan) {
+  const el = document.getElementById('toast');
+  el.textContent = pesan;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+function tampilkanModalHTML(html) {
+  document.getElementById('modalContainer').innerHTML = `
+    <div class="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">${html}</div>`;
+}
+function tutupModal() { document.getElementById('modalContainer').innerHTML = ''; }
+
+function terapkanPembulatan(angka) {
+  const step = Number(sysCfg.pembulatan || 0);
+  return step <= 0 ? Math.max(0, Math.round(angka)) : Math.max(0, Math.round(angka / step) * step);
+}
+
+function terapkanPengaturanTampilan() {
+  document.getElementById('lblNamaTokoHeader').textContent = namaToko;
+  const grid = document.getElementById('gridProduk');
+  if (grid) grid.className = `flex-1 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-${Number(sysCfg.kolomProduk || 4)} gap-2.5 overflow-y-auto content-start pr-1`;
+  document.body.style.background = (sysCfg.tema === 'LIGHT') ? '#f1f5f9' : '#0f172a';
+  document.body.style.color = (sysCfg.tema === 'LIGHT') ? '#0f172a' : '#f8fafc';
+}
+
+function updateBadgeAntrean() {
+  document.getElementById('lblAntrean').textContent = antreanCloud.length;
+  localStorage.setItem('pos_antrean', JSON.stringify(antreanCloud));
+}
+
+function bukaModalSetting() {
+  tampilkanModalHTML(`
+    <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+        <h2 class="text-lg font-bold">⚙️ Pengaturan Sistem Kasir</h2>
+        <button onclick="tutupModal()" class="text-xl font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div><label class="text-slate-400">Nama Toko:</label><input id="inpNamaToko" value="${escHtml(namaToko)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        <div><label class="text-slate-400">PIN Owner:</label><input id="inpPinOwner" type="password" value="${escHtml(pinOwner)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        <div><label class="text-amber-400">Belanja per 1 Poin (Rp):</label><input id="inpNominalPerPoin" type="number" value="${sysCfg.nominalPerPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        <div><label class="text-amber-400">Nilai Tukar 1 Poin (Rp):</label><input id="inpNilaiTukarPoin" type="number" value="${sysCfg.nilaiTukarPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        <div><label class="text-emerald-400">Pembulatan Total:</label>
+          <select id="selPembulatan" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+            <option value="0" ${sysCfg.pembulatan==0?'selected':''}>Tanpa Pembulatan</option>
+            <option value="100" ${sysCfg.pembulatan==100?'selected':''}>Bulatkan Rp 100</option>
+            <option value="500" ${sysCfg.pembulatan==500?'selected':''}>Bulatkan Rp 500</option>
+          </select>
+        </div>
+        <div><label class="text-violet-400">Jarak Potong Struk (Baris):</label>
+          <select id="selFeedStruk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+            <option value="2" ${sysCfg.feedStruk==2?'selected':''}>2 Baris</option>
+            <option value="4" ${sysCfg.feedStruk==4?'selected':''}>4 Baris (Standar)</option>
+            <option value="6" ${sysCfg.feedStruk==6?'selected':''}>6 Baris</option>
+            <option value="8" ${sysCfg.feedStruk==8?'selected':''}>8 Baris</option>
+          </select>
+        </div>
+        <div><label class="text-sky-400">Tema Layar:</label>
+          <select id="selTemaLayar" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+            <option value="DARK" ${sysCfg.tema=='DARK'?'selected':''}>Gelap (Dark Mode)</option>
+            <option value="LIGHT" ${sysCfg.tema=='LIGHT'?'selected':''}>Terang (Light Mode)</option>
+          </select>
+        </div>
+        <div><label class="text-sky-400">Kolom Produk:</label>
+          <select id="selKolomProduk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+            <option value="3" ${sysCfg.kolomProduk==3?'selected':''}>3 Kolom</option>
+            <option value="4" ${sysCfg.kolomProduk==4?'selected':''}>4 Kolom</option>
+            <option value="5" ${sysCfg.kolomProduk==5?'selected':''}>5 Kolom</option>
+          </select>
+        </div>
+        <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+      </div>
+      <button onclick="simpanSetting()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl font-bold text-sm">💾 Simpan & Sync Data</button>
+    </div>
+  `);
+}
+
+function simpanSetting() {
+  namaToko = document.getElementById('inpNamaToko').value.trim() || 'TOKO FROZEN & SAYUR SEGAR';
+  pinOwner = document.getElementById('inpPinOwner').value.trim() || '1234';
+  cloudURL = document.getElementById('inpCloudURL').value.trim();
+  sysCfg = {
+    nominalPerPoin: Math.max(0, Number(document.getElementById('inpNominalPerPoin').value || 10000)),
+    nilaiTukarPoin: Math.max(1, Number(document.getElementById('inpNilaiTukarPoin').value || 100)),
+    pembulatan: Number(document.getElementById('selPembulatan').value || 0),
+    feedStruk: Number(document.getElementById('selFeedStruk').value || 4),
+    tema: document.getElementById('selTemaLayar').value || 'DARK',
+    kolomProduk: Number(document.getElementById('selKolomProduk').value || 4)
+  };
+  localStorage.setItem('pos_nama_toko', namaToko);
+  localStorage.setItem('pos_pin_owner', pinOwner);
+  localStorage.setItem('pos_cloud_url', cloudURL);
+  localStorage.setItem('pos_sys_cfg', JSON.stringify(sysCfg));
+  terapkanPengaturanTampilan();
+  renderKeranjang();
+  tutupModal();
+  tampilToast('Pengaturan disimpan!');
+  if (cloudURL) tarikSemuaMasterCloud();
+}
+
+setInterval(() => {
+  document.getElementById('lblClock').textContent = waktuSekarang() + (cloudURL ? ' • Cloud Terhubung' : ' • Mode Offline');
+}, 1000);
