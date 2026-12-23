@@ -117,6 +117,18 @@ function bukaModalSetting() {
         </div>
         <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
       </div>
+
+      <!-- Tombol Cadangan & Pemulihan Data Lokal (.json) -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px; border-top:1px solid #334155;">
+        <button type="button" onclick="downloadFileBackupLokal()" style="background:#0284c7; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; cursor:pointer; border:none;">
+          💾 Download Cadangan (.json)
+        </button>
+        <label style="background:#475569; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; text-align:center; cursor:pointer;">
+          📂 Pulihkan Cadangan (.json)
+          <input type="file" accept=".json" onchange="pulihkanFileBackupLokal(this)" style="display:none;" />
+        </label>
+      </div>
+
       <button onclick="simpanSetting()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl font-bold text-sm">💾 Simpan & Sync Data</button>
     </div>
   `);
@@ -149,3 +161,55 @@ function simpanSetting() {
 setInterval(() => {
   document.getElementById('lblClock').textContent = waktuSekarang() + (cloudURL ? ' • Cloud Terhubung' : ' • Mode Offline');
 }, 1000);
+
+function buatCadanganOtomatisLokal() {
+  try {
+    const snapshot = {
+      waktuBackup: waktuSekarang(),
+      namaToko, pinOwner, cloudURL, sysCfg,
+      daftarProduk, daftarMember, daftarSupplier,
+      riwayatTransaksi, daftarHutangPiutang, antreanCloud, daftarSO
+    };
+    localStorage.setItem('pos_backup_auto', JSON.stringify(snapshot));
+  } catch (e) {}
+}
+
+function downloadFileBackupLokal() {
+  buatCadanganOtomatisLokal();
+  const dataStr = localStorage.getItem('pos_backup_auto') || '{}';
+  const blob = new Blob([dataStr], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const tgl = waktuSekarang().slice(0, 10);
+  a.href = url;
+  a.download = `Backup_POS_${tgl}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  tampilToast('✅ File cadangan lokal berhasil diunduh!');
+}
+
+function pulihkanFileBackupLokal(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const d = JSON.parse(e.target.result);
+      if (d.daftarProduk) localStorage.setItem('pos_produk', JSON.stringify(d.daftarProduk));
+      if (d.daftarMember) localStorage.setItem('pos_member', JSON.stringify(d.daftarMember));
+      if (d.daftarSupplier) localStorage.setItem('pos_supplier', JSON.stringify(d.daftarSupplier));
+      if (d.riwayatTransaksi) localStorage.setItem('pos_riwayat', JSON.stringify(d.riwayatTransaksi));
+      if (d.daftarHutangPiutang) localStorage.setItem('pos_hp', JSON.stringify(d.daftarHutangPiutang));
+      if (d.antreanCloud) localStorage.setItem('pos_antrean', JSON.stringify(d.antreanCloud));
+      if (d.sysCfg) localStorage.setItem('pos_sys_cfg', JSON.stringify(d.sysCfg));
+      tampilToast('✅ Data berhasil dipulihkan! Memuat ulang...');
+      setTimeout(() => location.reload(), 1000);
+    } catch (err) {
+      tampilToast('❌ Format file backup tidak valid!');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// Jalankan auto-backup setiap 2 menit secara otomatis di latar belakang
+setInterval(buatCadanganOtomatisLokal, 120000);

@@ -63,15 +63,47 @@ function isiFormProduk() {
 }
 
 function bukaKunciStokPin() {
-  if (prompt('Masukkan PIN Owner:') === pinOwner) {
-    const st = document.getElementById('prdStok');
+  const st = document.getElementById('prdStok');
+  if (!st) return;
+
+  // Jika kotak input PIN belum muncul, tampilkan di bawah kolom Stok
+  let boxPin = document.getElementById('boxPinStokInline');
+  if (!boxPin) {
+    boxPin = document.createElement('div');
+    boxPin.id = 'boxPinStokInline';
+    boxPin.style.cssText = 'display:flex; gap:4px; margin-top:6px;';
+    boxPin.innerHTML = `
+      <input id="inpPinStokInline" type="password" inputmode="numeric" placeholder="PIN Owner..."
+        onkeydown="if(event.key==='Enter') verifikasiPinStokInline()"
+        style="flex:1; min-width:0; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:5px 8px; font-size:12px; color:#ffffff; outline:none;" />
+      <button type="button" onclick="verifikasiPinStokInline()"
+        style="background:#d97706; color:#ffffff; border:none; border-radius:8px; padding:5px 10px; font-weight:800; font-size:11px; cursor:pointer;">
+        Buka
+      </button>
+    `;
+    st.parentElement.appendChild(boxPin);
+  }
+  document.getElementById('inpPinStokInline')?.focus();
+}
+
+function verifikasiPinStokInline() {
+  const inp = document.getElementById('inpPinStokInline');
+  const st = document.getElementById('prdStok');
+  if (!inp || !st) return;
+
+  if (inp.value === pinOwner) {
     st.disabled = false;
     st.classList.replace('bg-slate-700', 'bg-slate-900');
-    tampilToast('Kunci stok dibuka.');
+    document.getElementById('boxPinStokInline')?.remove();
+    st.focus();
+    tampilToast('🔓 Kunci stok dibuka!');
   } else {
-    tampilToast('PIN salah!');
+    tampilToast('❌ PIN Owner salah!');
+    inp.value = '';
+    inp.focus();
   }
 }
+
 
 function simpanDataProduk() {
   const idx = Number(document.getElementById('selEditProduk').value);
@@ -260,7 +292,10 @@ function bukaModalMenuLain() {
         <button onclick="bukaModalRiwayat()" class="bg-slate-700 hover:bg-indigo-700 p-4 rounded-xl">🧾 Riwayat Nota</button>
         <button onclick="bukaModalTutupShift()" class="bg-slate-700 hover:bg-emerald-700 p-4 rounded-xl">🔒 Tutup Shift</button>
         <button onclick="bukaDashboardOwner()" class="bg-slate-700 hover:bg-violet-700 p-4 rounded-xl">📊 Dashboard</button>
-      </div>
+        <button onclick="bukaModalStokOpname()" class="bg-slate-700 hover:bg-cyan-700 p-4 rounded-xl">📋 Stok Opname</button>
+        <button onclick="bukaModalReturJual()" class="bg-slate-700 hover:bg-amber-700 p-4 rounded-xl">↩️ Retur Jual</button>
+        <button onclick="bukaModalReturBeli()" class="bg-slate-700 hover:bg-rose-700 p-4 rounded-xl">🚚 Retur Beli</button>
+        </div>
         <button onclick="tutupModal(); tampilToast('⏳ Menarik data Produk & Member...'); tarikSemuaMasterCloud();" class="w-full bg-sky-700 hover:bg-sky-600 py-2.5 rounded-xl font-bold text-xs">
         🔄 Sync Semua Data Master dari Google Sheets
       </button>
@@ -482,11 +517,34 @@ function simpanSupplierBaru() {
 }
 
 function bukaDashboardOwner() {
-  if (prompt('Masukkan PIN Owner:') !== pinOwner) {
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #8b5cf6; border-radius:16px; width:92%; max-width:360px; padding:18px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
+        <h3 style="font-size:16px; font-weight:800; color:#c4b5fd;">🔒 PIN Owner - Dashboard</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <input id="inpPinDash" type="password" inputmode="numeric" placeholder="Masukkan PIN Owner..."
+        onkeydown="if(event.key==='Enter') cekPinDashboardOwner()"
+        style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:16px; text-align:center; letter-spacing:4px; color:#ffffff; outline:none; margin-bottom:12px;" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button onclick="cekPinDashboardOwner()" style="background:#7c3aed; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:13px;">Buka Dashboard</button>
+        <button onclick="tutupModal()" style="background:#475569; color:white; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:13px;">Batal</button>
+      </div>
+    </div>
+  `);
+  setTimeout(() => document.getElementById('inpPinDash')?.focus(), 50);
+}
+
+function cekPinDashboardOwner() {
+  const val = document.getElementById('inpPinDash')?.value || '';
+  if (val !== pinOwner) {
     tampilToast('PIN Owner salah!');
     return;
   }
+  tampilkanIsiDashboardOwner();
+}
 
+function tampilkanIsiDashboardOwner() {
   const hr = waktuSekarang().slice(0, 10);
   const trxHari = riwayatTransaksi.filter(r => r.waktu.startsWith(hr));
 
@@ -519,8 +577,6 @@ function bukaDashboardOwner() {
 
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #475569; border-radius:18px; width:95%; max-width:860px; max-height:90vh; display:flex; flex-direction:column; padding:18px; gap:14px; color:#f8fafc; overflow-y:auto;">
-      
-      <!-- Header Modal -->
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
         <div>
           <div style="font-size:18px; font-weight:800; color:#c4b5fd;">📊 Dashboard Analisis Owner</div>
@@ -529,38 +585,32 @@ function bukaDashboardOwner() {
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕ Tutup</button>
       </div>
 
-      <!-- Grid 6 Kartu KPI -->
       <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Omzet Hari Ini (${trxHari.length} Nota)</div>
           <div style="font-size:17px; font-weight:800; color:#34d399; margin-top:4px;">${fmtRp(omzet)}</div>
           <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tunai: ${fmtRp(omzetTunai)} | QRIS: ${fmtRp(omzetQris)}</div>
         </div>
-
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Estimasi Laba Bersih</div>
           <div style="font-size:17px; font-weight:800; color:${labaBersihEst >= 0 ? '#38bdf8' : '#f87171'}; margin-top:4px;">${fmtRp(labaBersihEst)}</div>
           <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Kotor: ${fmtRp(labaKotor)} | Biaya: -${fmtRp(expHari)}</div>
         </div>
-
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Nilai Aset Stok Gudang</div>
           <div style="font-size:17px; font-weight:800; color:#818cf8; margin-top:4px;">${fmtRp(asetStok)}</div>
           <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Total ${daftarProduk.length} jenis produk</div>
         </div>
-
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Piutang Pelanggan</div>
           <div style="font-size:17px; font-weight:800; color:#fbbf24; margin-top:4px;">${fmtRp(totalPiutang)}</div>
           <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tagihan tempo belum lunas</div>
         </div>
-
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Hutang Supplier</div>
           <div style="font-size:17px; font-weight:800; color:#fb7185; margin-top:4px;">${fmtRp(totalHutang)}</div>
           <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Kewajiban kulakan tempo</div>
         </div>
-
         <div style="${cardStyle}">
           <div style="font-size:11px; color:#94a3b8;">Status Cloud Sheets</div>
           <div style="font-size:17px; font-weight:800; color:#2dd4bf; margin-top:4px;">${antreanCloud.length} Antrean</div>
@@ -568,7 +618,6 @@ function bukaDashboardOwner() {
         </div>
       </div>
 
-      <!-- Grid Bawah: Top 5 Produk & Stok Menipis -->
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
         <div style="${cardStyle}">
           <div style="font-size:12px; font-weight:700; color:#34d399; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">🏆 Top 5 Produk Terlaris Hari Ini</div>
@@ -598,8 +647,290 @@ function bukaDashboardOwner() {
           </div>
         </div>
       </div>
-
     </div>
   `);
+}
+
+// === MODUL 1: STOK OPNAME (CEK FISIK & JURNAL SELISIH) ===
+function bukaModalStokOpname() {
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #0891b2; border-radius:16px; width:92%; max-width:360px; padding:18px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
+        <h3 style="font-size:16px; font-weight:800; color:#67e8f9;">🔒 PIN Owner - Stok Opname</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <input id="inpPinOpname" type="password" inputmode="numeric" placeholder="Masukkan PIN Owner..."
+        onkeydown="if(event.key==='Enter') cekPinStokOpname()"
+        style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:16px; text-align:center; letter-spacing:4px; color:#ffffff; outline:none; margin-bottom:12px;" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button onclick="cekPinStokOpname()" style="background:#0891b2; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:13px;">Buka Opname</button>
+        <button onclick="tutupModal()" style="background:#475569; color:white; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:13px;">Batal</button>
+      </div>
+    </div>
+  `);
+  setTimeout(() => document.getElementById('inpPinOpname')?.focus(), 50);
+}
+
+function cekPinStokOpname() {
+  const val = document.getElementById('inpPinOpname')?.value || '';
+  if (val !== pinOwner) {
+    tampilToast('PIN Owner salah!');
+    return;
+  }
+  tampilkanFormStokOpname();
+}
+
+function tampilkanFormStokOpname() {
+  window.__nilaiOpnameSementara = {};
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; width:95%; max-width:760px; max-height:88vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <div>
+          <h2 style="font-size:17px; font-weight:800; color:#67e8f9;">📋 Stok Opname Fisik Gudang / Freezer</h2>
+          <p style="font-size:11px; color:#94a3b8;">Cari produk lalu isi Stok Fisik pada barang yang selisih.</p>
+        </div>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:5px 11px; font-weight:bold;">✕</button>
+      </div>
+
+      <input id="cariOpname" type="text" placeholder="🔍 Ketik nama produk / scan barcode..." oninput="renderListOpname()"
+        style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none;" />
+
+      <div id="listOpname" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+
+      <button onclick="simpanStokOpname()" style="background:#0891b2; color:white; border:none; border-radius:12px; padding:12px; font-weight:800; font-size:14px; cursor:pointer;">
+        ✅ SIMPAN HASIL STOK OPNAME & JURNAL
+      </button>
+    </div>
+  `);
+  renderListOpname();
+}
+
+function renderListOpname() {
+  const q = (document.getElementById('cariOpname')?.value || '').toLowerCase().trim();
+  const box = document.getElementById('listOpname');
+  if (!box) return;
+
+  const hasil = daftarProduk
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => !q || p.nama.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q))
+    .slice(0, 50);
+
+  box.innerHTML = hasil.map(({ p, i }) => {
+    const tersimpan = window.__nilaiOpnameSementara[i] ?? '';
+    const selisih = tersimpan !== '' ? Number((Number(tersimpan) - p.stok).toFixed(2)) : 0;
+    const warna = selisih > 0 ? '#34d399' : (selisih < 0 ? '#f87171' : '#64748b');
+    return `
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:8px 12px; display:grid; grid-template-columns:1fr 85px 95px 80px; gap:8px; align-items:center; font-size:12px;">
+        <div style="min-width:0;">
+          <div style="font-weight:700; color:white; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(p.nama)}</div>
+          <div style="font-size:10px; color:#94a3b8;">Modal: ${fmtRp(p.beli)}</div>
+        </div>
+        <div style="text-align:center; color:#38bdf8; font-weight:700;">Sistem: ${p.stok}</div>
+        <input type="number" step="0.01" id="opnFisik_${i}" value="${tersimpan}" placeholder="${p.stok}" oninput="hitungSelisihOpname(${i})"
+          style="width:100%; background:#1e293b; border:1px solid #475569; border-radius:8px; padding:5px 8px; color:#ffffff; font-weight:bold; text-align:center;" />
+        <div id="opnSelisih_${i}" style="text-align:right; font-weight:800; color:${warna};">${selisih > 0 ? '+' + selisih : selisih}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function hitungSelisihOpname(i) {
+  const val = document.getElementById(`opnFisik_${i}`).value;
+  const lbl = document.getElementById(`opnSelisih_${i}`);
+  if (val === '') {
+    delete window.__nilaiOpnameSementara[i];
+    lbl.textContent = '0';
+    lbl.style.color = '#64748b';
+    return;
+  }
+  window.__nilaiOpnameSementara[i] = val;
+  const selisih = Number((Number(val) - daftarProduk[i].stok).toFixed(2));
+  lbl.textContent = (selisih > 0 ? '+' : '') + selisih;
+  lbl.style.color = selisih > 0 ? '#34d399' : (selisih < 0 ? '#f87171' : '#64748b');
+}
+function simpanStokOpname() {
+  const waktu = waktuSekarang();
+  const noBukti = 'OPN-' + waktu.replace(/[-: ]/g, '').slice(4);
+  let jmlBerubah = 0;
+  let totalNilaiSelisih = 0;
+  const dataInput = window.__nilaiOpnameSementara || {};
+
+  Object.keys(dataInput).forEach(k => {
+    const i = Number(k);
+    const p = daftarProduk[i];
+    if (!p || dataInput[k] === '') return;
+    const fisik = Number(dataInput[k]);
+    const selisih = Number((fisik - p.stok).toFixed(2));
+    if (selisih !== 0) {
+      totalNilaiSelisih += Math.round(selisih * p.beli);
+      p.stok = fisik;
+      jmlBerubah++;
+      antreanCloud.push({
+        tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
+        harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
+        stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+      });
+    }
+  });
+
+  if (jmlBerubah === 0) { tampilToast('Tidak ada perubahan stok yang diisi.'); return; }
+
+  if (totalNilaiSelisih > 0) {
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Stok Opname Lebih (${jmlBerubah} item)`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: totalNilaiSelisih, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Stok Opname Lebih (${jmlBerubah} item)`, kode_akun: '4-201', nama_akun: 'Pendapatan Lain / Selisih Stok', debit: 0, kredit: totalNilaiSelisih });
+  } else if (totalNilaiSelisih < 0) {
+    const rugi = Math.abs(totalNilaiSelisih);
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Stok Opname Susut/Kurang (${jmlBerubah} item)`, kode_akun: '5-202', nama_akun: 'Beban Selisih & Susut Stok', debit: rugi, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Stok Opname Susut/Kurang (${jmlBerubah} item)`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: rugi });
+  }
+
+  localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
+  updateBadgeAntrean();
+  renderProduk();
+  tutupModal();
+  tampilToast(`✅ Stok Opname ${jmlBerubah} item tersimpan!`);
+  uploadAntreanCloud();
+}
+
+// === MODUL 2: RETUR JUAL (PENGEMBALIAN DARI PELANGGAN -> STOK BERTAMBAH) ===
+function bukaModalReturJual() {
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:480px; padding:18px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h2 style="font-size:16px; font-weight:800; color:#fbbf24;">↩️ Retur Penjualan (Dari Pelanggan)</h2>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <label style="font-size:11px; color:#94a3b8;">Pilih Produk yang Diretur:</label>
+      <select id="rjProduk" onchange="hitungNominalReturJual()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
+        ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (Jual: ${fmtRp(p.jual)})</option>`).join('')}
+      </select>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label style="font-size:11px; color:#94a3b8;">Qty Retur (+Stok):</label>
+          <input id="rjQty" type="number" step="0.01" value="1" oninput="hitungNominalReturJual()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:white; margin-top:4px;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:#94a3b8;">Nominal Pengembalian (Rp):</label>
+          <input id="rjNominal" type="number" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:#fbbf24; margin-top:4px;" />
+        </div>
+      </div>
+      <input id="rjPelanggan" placeholder="Nama Pelanggan & Alasan Retur" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+      <select id="rjMetode" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
+        <option value="KAS">Kembalikan Uang Tunai dari Laci (1-101)</option>
+        <option value="BANK">Transfer Balik dari Bank / QRIS (1-102)</option>
+        <option value="PIUTANG">Potong Piutang Pelanggan (1-103)</option>
+      </select>
+      <button onclick="simpanReturJual()" style="background:#d97706; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer; margin-top:4px;">✅ Simpan Retur Jual & Tambah Stok</button>
+    </div>
+  `);
+  hitungNominalReturJual();
+}
+
+function hitungNominalReturJual() {
+  const p = daftarProduk[Number(document.getElementById('rjProduk').value)];
+  const q = Number(document.getElementById('rjQty').value || 0);
+  if (p) document.getElementById('rjNominal').value = Math.round(p.jual * q);
+}
+
+function simpanReturJual() {
+  const p = daftarProduk[Number(document.getElementById('rjProduk').value)];
+  const qty = Number(document.getElementById('rjQty').value || 0);
+  const nom = Number(document.getElementById('rjNominal').value || 0);
+  const ket = document.getElementById('rjPelanggan').value.trim() || 'Pelanggan Umum';
+  const met = document.getElementById('rjMetode').value;
+  if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur!'); return; }
+
+  const waktu = waktuSekarang();
+  const noBukti = 'RJ-' + waktu.replace(/[-: ]/g, '').slice(4);
+  const hpp = Math.round(p.beli * qty);
+  p.stok = Number((p.stok + qty).toFixed(2));
+
+  const krAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['1-103', 'Piutang Usaha']);
+  antreanCloud.push({
+    tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
+    harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
+    stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+  });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket})`, kode_akun: '4-102', nama_akun: 'Retur Penjualan', debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket})`, kode_akun: krAkun[0], nama_akun: krAkun[1], debit: 0, kredit: nom });
+  if (hpp > 0) {
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama}`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: hpp, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama}`, kode_akun: '5-101', nama_akun: 'Harga Pokok Penjualan', debit: 0, kredit: hpp });
+  }
+
+  localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
+  updateBadgeAntrean();
+  renderProduk();
+  tutupModal();
+  tampilToast(`✅ Retur Jual ${p.nama} (+${qty}) tersimpan!`);
+  uploadAntreanCloud();
+}
+// === MODUL 3: RETUR BELI (PENGEMBALIAN KE SUPPLIER -> STOK BERKURANG) ===
+function bukaModalReturBeli() {
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f43f5e; border-radius:16px; width:95%; max-width:480px; padding:18px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h2 style="font-size:16px; font-weight:800; color:#fb7185;">🚚 Retur Pembelian (Ke Supplier)</h2>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <label style="font-size:11px; color:#94a3b8;">Pilih Produk Rusak / Dikembalikan:</label>
+      <select id="rbProduk" onchange="hitungNominalReturBeli()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
+        ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (Stok: ${p.stok} | Beli: ${fmtRp(p.beli)})</option>`).join('')}
+      </select>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label style="font-size:11px; color:#94a3b8;">Qty Retur (-Stok):</label>
+          <input id="rbQty" type="number" step="0.01" value="1" oninput="hitungNominalReturBeli()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:white; margin-top:4px;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:#94a3b8;">Nilai Refund Beli (Rp):</label>
+          <input id="rbNominal" type="number" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:#fb7185; margin-top:4px;" />
+        </div>
+      </div>
+      <input id="rbSupplier" placeholder="Nama Supplier & Keterangan Retur" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+      <select id="rbMetode" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
+        <option value="KAS">Terima Uang Tunai Masuk ke Laci (1-101)</option>
+        <option value="BANK">Terima Transfer Masuk ke Bank (1-102)</option>
+        <option value="HUTANG">Potong Tagihan Hutang ke Supplier (2-101)</option>
+      </select>
+      <button onclick="simpanReturBeli()" style="background:#e11d48; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer; margin-top:4px;">✅ Simpan Retur Beli & Kurangi Stok</button>
+    </div>
+  `);
+  hitungNominalReturBeli();
+}
+
+function hitungNominalReturBeli() {
+  const p = daftarProduk[Number(document.getElementById('rbProduk').value)];
+  const q = Number(document.getElementById('rbQty').value || 0);
+  if (p) document.getElementById('rbNominal').value = Math.round(p.beli * q);
+}
+
+function simpanReturBeli() {
+  const p = daftarProduk[Number(document.getElementById('rbProduk').value)];
+  const qty = Number(document.getElementById('rbQty').value || 0);
+  const nom = Number(document.getElementById('rbNominal').value || 0);
+  const sup = document.getElementById('rbSupplier').value.trim() || 'Supplier Umum';
+  const met = document.getElementById('rbMetode').value;
+  if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur beli!'); return; }
+
+  const waktu = waktuSekarang();
+  const noBukti = 'RB-' + waktu.replace(/[-: ]/g, '').slice(4);
+  p.stok = Math.max(0, Number((p.stok - qty).toFixed(2)));
+
+  const dbAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['2-101', 'Hutang Usaha']);
+  antreanCloud.push({
+    tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
+    harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
+    stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+  });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup})`, kode_akun: dbAkun[0], nama_akun: dbAkun[1], debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup})`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: nom });
+
+  localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
+  updateBadgeAntrean();
+  renderProduk();
+  tutupModal();
+  tampilToast(`✅ Retur Beli ${p.nama} (-${qty}) tersimpan!`);
+  uploadAntreanCloud();
 }
 

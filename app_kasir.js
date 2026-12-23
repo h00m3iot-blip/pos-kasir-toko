@@ -42,8 +42,44 @@ function cekEnterBarcode(e) {
 
 function renderDropdownMember() {
   const sel = document.getElementById('selMemberAktif');
-  sel.innerHTML = `<option value="-1">Pelanggan Umum (Ecer / Min Grosir)</option>` +
-    daftarMember.map((m, i) => `<option value="${i}">${escHtml(m.nama)} (${m.level} • ${m.poin} Poin)</option>`).join('');
+  if (!sel) return;
+
+  const q = (document.getElementById('inpCariMember')?.value || '').toLowerCase().trim();
+  const nilaiSebelumnya = sel.value;
+
+  const hasilFilter = daftarMember
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => {
+      if (!q) return true;
+      const cocokNama = String(m.nama || '').toLowerCase().includes(q);
+      const cocokWA = String(m.noWA || '').toLowerCase().includes(q);
+      const cocokID = String(m.id || '').toLowerCase().includes(q);
+      return cocokNama || cocokWA || cocokID;
+    });
+
+  let htmlOpsi = '';
+  // Jika belum mengetik pencarian, tampilkan "Pelanggan Umum" di paling atas
+  if (!q) {
+    htmlOpsi += `<option value="-1">Pelanggan Umum (Ecer / Min Grosir)</option>`;
+  }
+
+  htmlOpsi += hasilFilter.map(({ m, i }) =>
+    `<option value="${i}">${escHtml(m.nama)} • ${escHtml(m.noWA || '-')} (${m.level} • ${m.poin} Poin)</option>`
+  ).join('');
+
+  if (q && hasilFilter.length === 0) {
+    htmlOpsi = `<option value="-1">-- Tidak ditemukan (Pelanggan Umum) --</option>`;
+  }
+
+  sel.innerHTML = htmlOpsi;
+
+  // Jika kasir sedang mencari lewat No. HP/Nama dan ketemu hasil, otomatis pilih hasil teratas
+  if (q && hasilFilter.length > 0) {
+    sel.value = String(hasilFilter[0].i);
+    pilihMemberKeranjang();
+  } else if (!q && nilaiSebelumnya !== '-1' && daftarMember[Number(nilaiSebelumnya)]) {
+    sel.value = nilaiSebelumnya;
+  }
 }
 
 function pilihMemberKeranjang() {
@@ -143,6 +179,19 @@ function renderKeranjang() {
       </div>
     </div>
   `).join('');
+
+  // Tampilkan atau sembunyikan baris potongan poin secara otomatis
+  const boxPot = document.getElementById('boxPotonganPoin');
+  if (boxPot) {
+    if (potonganPoinAktif > 0) {
+      boxPot.style.display = 'flex';
+      document.getElementById('lblJmlPoinTukar').textContent = poinTerpakaiAktif || 0;
+      document.getElementById('lblNilaiPotonganPoin').textContent = '-' + fmtRp(potonganPoinAktif);
+    } else {
+      boxPot.style.display = 'none';
+    }
+  }
+
   document.getElementById('lblTotalItem').textContent = `${keranjang.length} item`;
   document.getElementById('lblTotalTagihan').textContent = fmtRp(hitungTotalAkhirKeranjang());
 }
@@ -150,10 +199,17 @@ function renderKeranjang() {
 function kosongkanKeranjang() {
   keranjang = [];
   potonganPoinAktif = 0;
+  poinTerpakaiAktif = 0;
   idSOAktif = '';
   window.__namaPelangganSO = '';
-  const boxSO = document.getElementById('boxPelangganSO');
-  if (boxSO) boxSO.classList.add('hidden');
+  const inpM = document.getElementById('inpCariMember');
+  if (inpM) inpM.value = '';
+  document.querySelector('#selMemberAktif option[value="SO_TEMP"]')?.remove();
+  renderDropdownMember();
+  const selM = document.getElementById('selMemberAktif');
+  if (selM) selM.value = '-1';
+  document.getElementById('boxInfoPoin')?.classList.add('hidden');
+  document.getElementById('boxPelangganSO')?.classList.add('hidden');
   renderKeranjang();
 }
 
@@ -195,13 +251,80 @@ function updateHoldBadge() {
   localStorage.setItem('pos_hold', JSON.stringify(keranjangHold));
 }
 function tahanKeranjangHold() {
+  // 1. Jika keranjang sedang berisi belanja -> tampilkan modal simpan Hold (tanpa prompt bawaan)
   if (keranjang.length > 0) {
-    const nama = prompt('Catatan Hold:', 'Antrean ' + (keranjangHold.length + 1));
-    if (nama === null) return;
-    keranjangHold.push({ nama, items: [...keranjang] });
-    kosongkanKeranjang(); updateHoldBadge(); tampilToast(`Hold disimpan: ${nama}`);
-  } else if (keranjangHold.length > 0) {
-    const h = keranjangHold.shift();
-    keranjang = h.items || []; updateHoldBadge(); renderKeranjang(); tampilToast(`Melanjutkan: ${h.nama}`);
-  } else tampilToast('Tidak ada keranjang Hold.');
+    const defaultNama = 'Antrean ' + (keranjangHold.length + 1);
+    tampilkanModalHTML(`
+      <div style="background:#1e293b; border:2px solid #fb923c; border-radius:16px; width:92%; max-width:380px; padding:18px; space-y:12px; color:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
+          <h3 style="font-size:16px; font-weight:800; color:#fdba74;">⏸️ Tahan Antrean (Hold)</h3>
+          <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+        </div>
+        <label style="font-size:12px; color:#cbd5e1; display:block; margin-bottom:6px;">Catatan / Nama Pelanggan:</label>
+        <input id="inpCatatanHold" type="text" value="${defaultNama}"
+          onkeydown="if(event.key==='Enter') simpanProsesHold()"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:14px; color:#ffffff; outline:none; margin-bottom:14px;" />
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button onclick="simpanProsesHold()" style="background:#ea580c; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:13px; cursor:pointer;">⏸️ Simpan Hold</button>
+          <button onclick="tutupModal()" style="background:#475569; color:white; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:13px; cursor:pointer;">Batal</button>
+        </div>
+      </div>
+    `);
+    setTimeout(() => {
+      const inp = document.getElementById('inpCatatanHold');
+      if (inp) { inp.focus(); inp.select(); }
+    }, 50);
+    return;
+  }
+
+  // 2. Jika keranjang kosong & ada 1 antrean Hold -> langsung panggil kembali
+  if (keranjangHold.length === 1) {
+    lanjutkanHoldIndex(0);
+    return;
+  }
+
+  // 3. Jika keranjang kosong & ada >1 antrean Hold -> tampilkan daftar pilih antrean
+  if (keranjangHold.length > 1) {
+    tampilkanModalHTML(`
+      <div style="background:#1e293b; border:2px solid #fb923c; border-radius:16px; width:92%; max-width:440px; max-height:80vh; display:flex; flex-direction:column; padding:18px; gap:10px; color:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+          <h3 style="font-size:16px; font-weight:800; color:#fdba74;">▶️ Pilih Antrean Hold (${keranjangHold.length})</h3>
+          <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+        </div>
+        <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+          ${keranjangHold.map((h, i) => `
+            <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <div style="font-weight:800; font-size:13px; color:#ffffff;">${escHtml(h.nama)}</div>
+                <div style="font-size:11px; color:#94a3b8;">${(h.items || []).length} item belanja</div>
+              </div>
+              <button onclick="lanjutkanHoldIndex(${i}); tutupModal();" style="background:#16a34a; color:white; border:none; border-radius:8px; padding:7px 12px; font-weight:800; font-size:12px; cursor:pointer;">Lanjutkan</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `);
+    return;
+  }
+
+  tampilToast('Tidak ada keranjang yang sedang di-Hold.');
 }
+
+function simpanProsesHold() {
+  const nama = (document.getElementById('inpCatatanHold')?.value || '').trim() || ('Antrean ' + (keranjangHold.length + 1));
+  keranjangHold.push({ nama, items: [...keranjang] });
+  kosongkanKeranjang();
+  updateHoldBadge();
+  tutupModal();
+  tampilToast(`⏸️ Keranjang ditahan: ${nama}`);
+}
+
+function lanjutkanHoldIndex(idx) {
+  const h = keranjangHold.splice(idx, 1)[0];
+  if (!h) return;
+  keranjang = h.items || [];
+  updateHoldBadge();
+  renderKeranjang();
+  tampilToast(`▶️ Melanjutkan: ${h.nama}`);
+}
+
