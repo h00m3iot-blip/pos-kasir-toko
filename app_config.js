@@ -2,9 +2,14 @@ let cloudURL = localStorage.getItem('pos_cloud_url') || '';
 let namaToko = localStorage.getItem('pos_nama_toko') || 'TOKO FROZEN & SAYUR SEGAR';
 let pinOwner = localStorage.getItem('pos_pin_owner') || '1234';
 let sysCfg = JSON.parse(localStorage.getItem('pos_sys_cfg') || 'null') || {
-  nominalPerPoin: 10000, nilaiTukarPoin: 100, pembulatan: 0, feedStruk: 4, tema: 'DARK', kolomProduk: 4
+  nominalPerPoin: 10000,
+  nilaiTukarPoin: 100,
+  minTukarPoin: 50,
+  pembulatan: 0,
+  feedStruk: 4,
+  tema: 'DARK',
+  kolomProduk: 4
 };
-
 let daftarProduk = JSON.parse(localStorage.getItem('pos_produk') || '[]');
 let daftarMember = JSON.parse(localStorage.getItem('pos_member') || '[]');
 let daftarSupplier = JSON.parse(localStorage.getItem('pos_supplier') || '[]');
@@ -78,6 +83,10 @@ function bukaModalSetting() {
         <div><label class="text-slate-400">PIN Owner:</label><input id="inpPinOwner" type="password" value="${escHtml(pinOwner)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
         <div><label class="text-amber-400">Belanja per 1 Poin (Rp):</label><input id="inpNominalPerPoin" type="number" value="${sysCfg.nominalPerPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
         <div><label class="text-amber-400">Nilai Tukar 1 Poin (Rp):</label><input id="inpNilaiTukarPoin" type="number" value="${sysCfg.nilaiTukarPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        <div>
+          <label class="text-amber-400">Minimal / Kelipatan Tukar Poin:</label>
+          <input id="inpMinTukarPoin" type="number" value="${sysCfg.minTukarPoin || 50}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
+        </div>    
         <div><label class="text-emerald-400">Pembulatan Total:</label>
           <select id="selPembulatan" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
             <option value="0" ${sysCfg.pembulatan==0?'selected':''}>Tanpa Pembulatan</option>
@@ -120,6 +129,7 @@ function simpanSetting() {
   sysCfg = {
     nominalPerPoin: Math.max(0, Number(document.getElementById('inpNominalPerPoin').value || 10000)),
     nilaiTukarPoin: Math.max(1, Number(document.getElementById('inpNilaiTukarPoin').value || 100)),
+    minTukarPoin: Math.max(1, Number(document.getElementById('inpMinTukarPoin').value || 50)),
     pembulatan: Number(document.getElementById('selPembulatan').value || 0),
     feedStruk: Number(document.getElementById('selFeedStruk').value || 4),
     tema: document.getElementById('selTemaLayar').value || 'DARK',

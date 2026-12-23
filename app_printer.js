@@ -308,3 +308,19 @@ if (cloudURL) {
   tarikSalesOrderCloud();
   setInterval(tarikSalesOrderCloud, 45000);
 }
+
+function kunciLayarLandscape() {
+  const jalankanKunci = async () => {
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (e) {}
+  };
+  document.addEventListener('click', jalankanKunci, { once: true });
+}
+kunciLayarLandscape();
+

@@ -57,13 +57,32 @@ function pilihMemberKeranjang() {
   hitungUlangSemuaHarga();
 }
 
+let poinTerpakaiAktif = 0;
+
 function tukarPoinDiskon() {
   const idx = Number(document.getElementById('selMemberAktif').value);
-  if (idx < 0 || !daftarMember[idx] || daftarMember[idx].poin <= 0) { tampilToast('Poin member kosong!'); return; }
-  potonganPoinAktif = daftarMember[idx].poin * sysCfg.nilaiTukarPoin;
-  tampilToast(`Diskon tukar poin: -${fmtRp(potonganPoinAktif)}`);
+  if (idx < 0 || !daftarMember[idx]) {
+    tampilToast('Pilih member terlebih dahulu!');
+    return;
+  }
+
+  const saldoPoin = Number(daftarMember[idx].poin || 0);
+  const kelipatan = Math.max(1, Number(sysCfg.minTukarPoin || 50));
+
+  if (saldoPoin < kelipatan) {
+    tampilToast(`Poin belum cukup! Minimal penukaran adalah ${kelipatan} poin (Saldo: ${saldoPoin} poin).`);
+    return;
+  }
+
+  // Hitung berapa paket kelipatan yang bisa ditukar (misal saldo 120 poin, kelipatan 50 -> tukar 100 poin, sisa 20 poin)
+  const paketTukar = Math.floor(saldoPoin / kelipatan);
+  poinTerpakaiAktif = paketTukar * kelipatan;
+  potonganPoinAktif = poinTerpakaiAktif * Number(sysCfg.nilaiTukarPoin || 100);
+
+  tampilToast(`✅ Tukar ${poinTerpakaiAktif} poin = Diskon ${fmtRp(potonganPoinAktif)} (Sisa poin nanti: ${saldoPoin - poinTerpakaiAktif})`);
   renderKeranjang();
 }
+
 
 function hitungHargaItem(prod, qty) {
   const idxM = Number(document.getElementById('selMemberAktif').value);

@@ -67,6 +67,55 @@ function hitungKembalian() {
   const el = document.getElementById('lblKembalian');
   if (el) el.textContent = fmtRp(selisih);
 }
+function bunyikanNotifOrder(jumlahBaru, pelangganTerakhir) {
+  // 1. Bunyi Bel Kasir "Ting-Tong" (Web Audio API - Gratis tanpa file suara)
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const nada = [880, 1174.66]; // Nada A5 -> D6 (Ting-Tong)
+      nada.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.18);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime + idx * 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.18 + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.18);
+        osc.stop(ctx.currentTime + idx * 0.18 + 0.45);
+      });
+    }
+  } catch (e) {}
+
+  // 2. Banner Notifikasi Mencolok di Atas Layar
+  const lama = document.getElementById('bannerNotifSO');
+  if (lama) lama.remove();
+
+  const banner = document.createElement('div');
+  banner.id = 'bannerNotifSO';
+  banner.style.cssText = 'position:fixed; top:56px; left:50%; transform:translateX(-50%); background:#d97706; border:2px solid #fde047; color:#ffffff; padding:12px 18px; border-radius:14px; z-index:90; box-shadow:0 10px 25px rgba(0,0,0,0.6); display:flex; align-items:center; gap:12px; max-width:92%;';
+  banner.innerHTML = `
+    <div style="font-size:22px;">🔔</div>
+    <div style="flex:1;">
+      <div style="font-weight:800; font-size:13px;">ORDER BARU MASUK (${jumlahBaru} Pesanan)!</div>
+      <div style="font-size:11px; color:#fef08a;">Pelanggan: ${escHtml(pelangganTerakhir)}</div>
+    </div>
+    <button onclick="document.getElementById('bannerNotifSO')?.remove(); bukaModalSalesOrder();" style="background:#16a34a; color:white; border:none; border-radius:8px; padding:7px 11px; font-weight:800; font-size:11px; cursor:pointer;">Proses</button>
+    <button onclick="document.getElementById('bannerNotifSO')?.remove();" style="background:rgba(0,0,0,0.3); color:white; border:none; border-radius:8px; padding:7px 9px; font-weight:bold; font-size:11px; cursor:pointer;">✕</button>
+  `;
+  document.body.appendChild(banner);
+
+  // 3. Notifikasi Sistem Browser (HP / Laptop)
+  if ('Notification' in window) {
+    if (Notification.permission === 'granted') {
+      new Notification('🔔 Order Baru Masuk!', { body: `Pelanggan: ${pelangganTerakhir} (${jumlahBaru} pesanan baru)` });
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission();
+    }
+  }
+}
 
 async function prosesTransaksiSelesai() {
   const total = hitungTotalAkhirKeranjang();
@@ -89,10 +138,10 @@ async function prosesTransaksiSelesai() {
   const poinBaru = (isMemberResmi && metodeAktif !== 'TEMPO' && sysCfg.nominalPerPoin > 0)
     ? Math.floor(total / sysCfg.nominalPerPoin)
     : 0;
-
-
   if (idxM >= 0 && daftarMember[idxM]) {
-    if (potonganPoinAktif > 0) daftarMember[idxM].poin = 0;
+    if (poinTerpakaiAktif > 0) {
+      daftarMember[idxM].poin = Math.max(0, Number(daftarMember[idxM].poin || 0) - poinTerpakaiAktif);
+    }
     daftarMember[idxM].poin += poinBaru;
     localStorage.setItem('pos_member', JSON.stringify(daftarMember));
     antreanCloud.push({
@@ -249,7 +298,8 @@ async function tarikSalesOrderCloud() {
     }
 
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 3);
-    let adaBaru = false;
+    let adaBaru = 0;
+    let pelangganBaruTerakhir = '';
     const kataMetode = ['TUNAI', 'QRIS', 'TEMPO', 'TRANSFER', 'TF', 'CASH', 'COD', 'SPLIT'];
 
     lines.forEach((line, idx) => {
@@ -257,34 +307,28 @@ async function tarikSalesOrderCloud() {
       const c = line.split(sep).map(s => s.trim());
       if (['id_so', 'waktu', 'id'].includes((c[0] || '').toLowerCase())) return;
 
-      // Cari kolom rincian barang (yang ada tanda kurung '(qty)')
       let idxRincian = c.findIndex(col => /\(\s*[\d.]+\s*\)/.test(col));
       if (idxRincian < 0) idxRincian = 4;
 
       const idBaru = c[0] || ('SO-' + Date.now() + '-' + idx);
       const rincianBaru = c[idxRincian] || line;
 
-      // Ambil kandidat kolom sebelum rincian (abaikan kolom metode bayar seperti TUNAI/QRIS/TEMPO)
       const kandidatSebelum = c.slice(1, idxRincian).filter(val =>
         val &&
         !kataMetode.includes(val.toUpperCase()) &&
-        !/^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.test(val) // abaikan tanggal/waktu
+        !/^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.test(val)
       );
 
-      // Biasanya urutan: [Sales, Pelanggan] atau [Pelanggan]
       const kodeAtauNamaPelanggan = kandidatSebelum.length >= 2
         ? kandidatSebelum[kandidatSebelum.length - 1]
         : (kandidatSebelum[0] || 'Umum');
       const salesNama = kandidatSebelum.length >= 2 ? kandidatSebelum[0] : '-';
 
-      // Cocokkan dengan ID Member (MBR-...) atau Nama Member (misal: Rm Balong)
       const mbrObj = daftarMember.find(m =>
         String(m.id).toLowerCase().trim() === kodeAtauNamaPelanggan.toLowerCase().trim() ||
         String(m.nama).toLowerCase().trim() === kodeAtauNamaPelanggan.toLowerCase().trim()
       );
       const namaPelangganTampil = mbrObj ? mbrObj.nama : kodeAtauNamaPelanggan;
-
-      // Deteksi metode bayar dari seluruh kolom baris tersebut
       const metodeKetemu = c.find(val => kataMetode.includes(val.toUpperCase())) || 'TUNAI';
 
       const sudahAda = daftarSO.some(x => x.id === idBaru && x.rincian === rincianBaru);
@@ -298,17 +342,19 @@ async function tarikSalesOrderCloud() {
           total: Number(String(c[idxRincian + 1] || '0').replace(/[^\d.-]/g, '')) || 0,
           metode: metodeKetemu.toUpperCase()
         });
-        adaBaru = true;
+        adaBaru++;
+        pelangganBaruTerakhir = namaPelangganTampil;
       }
     });
 
     simpanLokalSO();
-    if (adaBaru) tampilToast('📥 Ada pesanan baru dari Tim Sales!');
+    if (adaBaru > 0) {
+      bunyikanNotifOrder(adaBaru, pelangganBaruTerakhir);
+    }
   } catch (e) {
     console.error('Gagal tarik SO:', e);
   }
 }
-
 async function bukaModalSalesOrder() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; width:95%; max-width:720px; max-height:85vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
