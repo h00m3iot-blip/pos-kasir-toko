@@ -293,6 +293,55 @@ async function tesCetakPrinter() {
     tampilToast(pesanBt(e));
   }
 }
+async function cetakStrukTutupShift(dataShift) {
+  const garis = '-'.repeat(32);
+  const rp = (n) => (n < 0 ? '-Rp ' : 'Rp ') + Math.abs(Math.round(n || 0)).toLocaleString('id-ID');
+  const judul = namaToko + '\nLAPORAN TUTUP SHIFT\n';
+
+  let isi = garis + '\n';
+  isi += barisStruk('No Bukti', dataShift.noBukti) + '\n';
+  isi += 'Waktu: ' + dataShift.waktu + '\n';
+  isi += garis + '\n';
+  isi += barisStruk('Jumlah Nota', dataShift.jml + ' Trx') + '\n';
+  isi += barisStruk('Omzet Tunai', rp(dataShift.tunai)) + '\n';
+  isi += barisStruk('Omzet QRIS', rp(dataShift.qris)) + '\n';
+  isi += barisStruk('Pengeluaran', '-' + rp(dataShift.exp)) + '\n';
+  isi += garis + '\n';
+  isi += barisStruk('KAS SISTEM', rp(dataShift.kas)) + '\n';
+  isi += barisStruk('KAS FISIK', rp(dataShift.fisik)) + '\n';
+  isi += barisStruk('SELISIH', rp(dataShift.selisih)) + '\n';
+  isi += garis + '\n';
+  isi += 'Shift Ditutup\n';
+
+  const BT = pluginBluetooth();
+  const s = bacaPrinterTersimpan();
+  const feedBaris = Number(sysCfg.feedStruk || 4);
+  const bytes = [0x1B, 0x40, 0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01].concat(
+    teksKeByte(judul),
+    [0x1B, 0x45, 0x00, 0x1B, 0x61, 0x00],
+    teksKeByte(isi),
+    [0x1B, 0x64, feedBaris]
+  );
+
+  // 1. Jika di Android (.apk)
+  if (BT && s && s.address) {
+    await kirimKePrinter(bytes);
+    return;
+  }
+  // 2. Jika di Laptop Web Serial
+  if (portSerialLaptop && portSerialLaptop.writable) {
+    const writer = portSerialLaptop.writable.getWriter();
+    await writer.write(new Uint8Array(bytes));
+    writer.releaseLock();
+    return;
+  }
+  // 3. Jika di Browser Standar (window.print)
+  const box = document.getElementById('areaStrukPrint');
+  if (box) {
+    box.innerHTML = `<pre style="font-family:'Courier New',monospace; font-size:11px; margin:0; white-space:pre-wrap;">${escHtml(judul + isi)}</pre><div style="height:${feedBaris * 4}mm;"></div>`;
+    window.print();
+  }
+}
 
 // INISIALISASI UTAMA SAAT APLIKASI DIBUKA
 terapkanPengaturanTampilan();

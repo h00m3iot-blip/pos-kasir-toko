@@ -190,6 +190,7 @@ async function prosesTransaksiSelesai() {
     const p = daftarProduk.find(x => x.barcode === it.barcode);
     if (p) {
       p.stok = Number((p.stok - it.qty).toFixed(2));
+      catatKartuStok(p.barcode, p.nama, 'KELUAR', -it.qty, p.stok, `Penjualan ${idTrx} (${member})`);
       antreanCloud.push({
         tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
         harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,

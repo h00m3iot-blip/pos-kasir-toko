@@ -187,6 +187,35 @@ function downloadFileBackupLokal() {
   URL.revokeObjectURL(url);
   tampilToast('✅ File cadangan lokal berhasil diunduh!');
 }
+let logKartuStok = JSON.parse(localStorage.getItem('pos_kartu_stok') || '[]');
+
+function catatKartuStok(barcode, namaProduk, jenis, qtyPerubahan, sisaAkhir, keterangan) {
+  const waktu = waktuSekarang();
+  const baris = {
+    waktu: waktu,
+    barcode: String(barcode),
+    nama: String(namaProduk),
+    jenis: jenis, // MASUK, KELUAR, OPNAME, RETUR JUAL, RETUR BELI
+    qty: Number(qtyPerubahan),
+    sisa: Number(sisaAkhir),
+    ket: keterangan || '-'
+  };
+  logKartuStok.push(baris);
+  if (logKartuStok.length > 500) logKartuStok.shift();
+  localStorage.setItem('pos_kartu_stok', JSON.stringify(logKartuStok));
+
+  // Ikut kirim ke antrean Google Sheets
+  antreanCloud.push({
+    tabel: 'Kartu_Stok',
+    waktu: waktu,
+    barcode: baris.barcode,
+    nama_produk: baris.nama,
+    jenis_mutasi: baris.jenis,
+    qty_perubahan: baris.qty,
+    sisa_stok: baris.sisa,
+    keterangan: baris.ket
+  });
+}
 
 function pulihkanFileBackupLokal(inputEl) {
   const file = inputEl.files && inputEl.files[0];
