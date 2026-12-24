@@ -440,43 +440,161 @@ function simpanPengeluaran() {
 function bukaModalHutangPiutang() {
   const list = daftarHutangPiutang.map((hp, i) => ({ hp, i })).filter(x => x.hp.status !== 'LUNAS');
   tampilkanModalHTML(`
-    <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-2xl p-5 flex flex-col max-h-[85vh] gap-3">
-      <div class="flex justify-between border-b border-slate-700 pb-2"><h2 class="font-bold text-amber-300">📒 Hutang & Piutang Aktif</h2><button onclick="tutupModal()">✕</button></div>
-      <div class="flex-1 overflow-y-auto space-y-2">
-        ${list.length === 0 ? '<p class="text-slate-400 text-center py-6 text-sm">Semua lunas.</p>' : list.map(({ hp, i }) => `
-          <div class="bg-slate-900 p-3 rounded-xl flex justify-between items-center">
-            <div>
-              <span class="text-[10px] px-2 py-0.5 rounded font-bold ${hp.jenis === 'PIUTANG' ? 'bg-sky-700' : 'bg-rose-700'}">${hp.jenis}</span>
-              <div class="font-bold text-sm mt-1">${escHtml(hp.nama_pihak)}</div>
-              <div class="text-xs text-slate-400">Sisa: ${fmtRp(hp.sisa)} • JT: ${hp.jatuh_tempo}</div>
-            </div>
-            <button onclick="lunasiHP(${i})" class="bg-emerald-600 px-3 py-1.5 rounded-lg text-xs font-bold">Lunasi</button>
-          </div>
-        `).join('')}
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:680px; max-height:85vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
+        <h2 style="font-size:17px; font-weight:800; color:#fcd34d;">📒 Hutang & Piutang Aktif (Cicil / Lunas)</h2>
+        <div style="display:flex; gap:8px;">
+          <button onclick="tarikHutangPiutangCloud()" style="background:#0284c7; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">☁️ Tarik dari Sheets</button>
+          <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕</button>
+        </div>
+      </div>
+
+      <div id="boxListHP" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        ${list.length === 0
+          ? '<p style="color:#94a3b8; text-align:center; padding:24px; font-size:13px;">Semua tagihan lunas (atau klik Tarik dari Sheets untuk cek data cloud).</p>'
+          : list.map(({ hp, i }) => `
+              <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <div style="min-width:0; flex:1;">
+                  <span style="font-size:10px; padding:2px 7px; border-radius:5px; font-weight:800; background:${hp.jenis === 'PIUTANG' ? '#0369a1' : '#be123c'}; color:white;">
+                    ${hp.jenis} • ${escHtml(hp.status || 'BELUM LUNAS')}
+                  </span>
+                  <div style="font-weight:800; font-size:14px; color:#ffffff; margin-top:4px;">${escHtml(hp.nama_pihak)}</div>
+                  <div style="font-size:12px; color:#cbd5e1; margin-top:2px;">
+                    Total: ${fmtRp(hp.total)} | Terbayar: <span style="color:#38bdf8;">${fmtRp(hp.dibayar || 0)}</span> | Sisa: <b style="color:#fbbf24;">${fmtRp(hp.sisa)}</b>
+                  </div>
+                  <div style="font-size:11px; color:#64748b;">Jatuh Tempo: ${escHtml(hp.jatuh_tempo || '-')}</div>
+                </div>
+                <button onclick="bukaFormBayarHP(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:9px 14px; font-weight:800; font-size:12px; cursor:pointer; flex-shrink:0;">
+                  💵 Cicil / Lunas
+                </button>
+              </div>
+            `).join('')}
       </div>
     </div>
   `);
 }
 
-function lunasiHP(i) {
+function bukaFormBayarHP(i) {
   const hp = daftarHutangPiutang[i];
+  if (!hp) return;
+  const sisaTagihan = Number(hp.sisa || 0);
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #16a34a; border-radius:16px; width:92%; max-width:420px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:16px; font-weight:800; color:#4ade80;">💵 Pembayaran / Cicilan ${hp.jenis}</h3>
+        <button onclick="bukaModalHutangPiutang()" style="background:#475569; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">← Kembali</button>
+      </div>
+
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:10px 12px; font-size:12px;">
+        <div>Pihak: <b style="color:white;">${escHtml(hp.nama_pihak)}</b></div>
+        <div style="margin-top:4px;">Sisa Tagihan Saat Ini: <b style="color:#fbbf24; font-size:15px;">${fmtRp(sisaTagihan)}</b></div>
+      </div>
+
+      <div>
+        <label style="font-size:12px; color:#cbd5e1;">Nominal Bayar / Cicilan (Rp):</label>
+        <input id="inpNominalCicilHP" type="number" value="${sisaTagihan}" max="${sisaTagihan}"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:18px; font-weight:800; color:#34d399; margin-top:4px; outline:none;" />
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;">
+          <button type="button" onclick="document.getElementById('inpNominalCicilHP').value=${Math.round(sisaTagihan / 2)}"
+            style="background:#334155; color:white; border:none; border-radius:8px; padding:6px; font-size:11px; font-weight:bold; cursor:pointer;">Cicil 50%</button>
+          <button type="button" onclick="document.getElementById('inpNominalCicilHP').value=${sisaTagihan}"
+            style="background:#334155; color:white; border:none; border-radius:8px; padding:6px; font-size:11px; font-weight:bold; cursor:pointer;">Bayar Lunas (100%)</button>
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:12px; color:#cbd5e1;">Metode Kas / Bank:</label>
+        <select id="selAkunCicilHP" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 10px; font-size:13px; color:white; margin-top:4px;">
+          <option value="KAS">Kas Laci Tunai (1-101)</option>
+          <option value="BANK">Bank / Transfer / QRIS (1-102)</option>
+        </select>
+      </div>
+
+      <button onclick="prosesBayarHP(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:12px; font-weight:800; font-size:14px; cursor:pointer;">
+        ✅ SIMPAN PEMBAYARAN
+      </button>
+    </div>
+  `);
+}
+
+function prosesBayarHP(i) {
+  const hp = daftarHutangPiutang[i];
+  if (!hp) return;
+
+  const sisaLama = Number(hp.sisa || 0);
+  const bayarSekarang = Number(document.getElementById('inpNominalCicilHP')?.value || 0);
+  const metodeKas = document.getElementById('selAkunCicilHP')?.value || 'KAS';
+
+  if (bayarSekarang <= 0) { tampilToast('Masukkan nominal pembayaran!'); return; }
+  if (bayarSekarang > sisaLama) { tampilToast('Nominal melebihi sisa tagihan!'); return; }
+
   const w = waktuSekarang();
-  hp.dibayar = hp.total;
-  hp.sisa = 0;
-  hp.status = 'LUNAS';
+  const noBukti = (bayarSekarang === sisaLama ? 'LNS-' : 'CCL-') + w.replace(/[-: ]/g, '').slice(4);
+
+  hp.dibayar = Number(hp.dibayar || 0) + bayarSekarang;
+  hp.sisa = Math.max(0, sisaLama - bayarSekarang);
+  hp.status = (hp.sisa === 0) ? 'LUNAS' : 'CICIL';
+
   localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
-  antreanCloud.push({ ...hp, tabel: 'Hutang_Piutang', waktu: w });
+
+  antreanCloud.push({
+    tabel: 'Hutang_Piutang',
+    waktu: w,
+    jenis: hp.jenis,
+    nama_pihak: hp.nama_pihak,
+    total: 0,
+    dibayar: bayarSekarang,
+    sisa: hp.sisa,
+    jatuh_tempo: hp.jatuh_tempo || '-',
+    status: 'PELUNASAN'
+  });
+
+  const akunKas = metodeKas === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : ['1-102', 'Bank / QRIS'];
+  const labelKet = `${hp.status === 'LUNAS' ? 'Pelunasan' : 'Cicilan'} ${hp.jenis}: ${hp.nama_pihak}`;
+
   if (hp.jenis === 'PIUTANG') {
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: 'LNS-' + Date.now(), keterangan: 'Lunas Piutang ' + hp.nama_pihak, kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: hp.total, kredit: 0 });
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: 'LNS-' + Date.now(), keterangan: 'Lunas Piutang ' + hp.nama_pihak, kode_akun: '1-103', nama_akun: 'Piutang Usaha', debit: 0, kredit: hp.total });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: noBukti, keterangan: labelKet, kode_akun: akunKas[0], nama_akun: akunKas[1], debit: bayarSekarang, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: noBukti, keterangan: labelKet, kode_akun: '1-103', nama_akun: 'Piutang Usaha', debit: 0, kredit: bayarSekarang });
   } else {
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: 'LNS-' + Date.now(), keterangan: 'Lunas Hutang ' + hp.nama_pihak, kode_akun: '2-101', nama_akun: 'Hutang Usaha', debit: hp.total, kredit: 0 });
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: 'LNS-' + Date.now(), keterangan: 'Lunas Hutang ' + hp.nama_pihak, kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: 0, kredit: hp.total });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: noBukti, keterangan: labelKet, kode_akun: '2-101', nama_akun: 'Hutang Usaha', debit: bayarSekarang, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: noBukti, keterangan: labelKet, kode_akun: akunKas[0], nama_akun: akunKas[1], debit: 0, kredit: bayarSekarang });
   }
+
   updateBadgeAntrean();
   bukaModalHutangPiutang();
-  tampilToast('Pelunasan dicatat!');
+  tampilToast(hp.status === 'LUNAS' ? `✅ ${hp.nama_pihak} LUNAS!` : `✅ Cicilan ${fmtRp(bayarSekarang)} dicatat (Sisa: ${fmtRp(hp.sisa)})`);
   uploadAntreanCloud();
+}
+
+async function tarikHutangPiutangCloud() {
+  if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
+  tampilToast('⏳ Menarik data Hutang & Piutang...');
+  try {
+    const text = await httpGetText(`${cloudURL}?tabel=Hutang_Piutang`);
+    const lines = text.trim().split(/\r?\n/).filter(l => l.includes(';') || l.includes('|'));
+    if (lines.length > 0) {
+      daftarHutangPiutang = lines.map(line => {
+        const sep = line.includes('|') ? '|' : ';';
+        const c = line.split(sep).map(s => s.trim());
+        return {
+          waktu: c[0] || '-',
+          jenis: (c[1] || 'PIUTANG').toUpperCase(),
+          nama_pihak: c[2] || 'Umum',
+          total: Number(c[3] || 0),
+          dibayar: Number(c[4] || 0),
+          sisa: Number(c[5] || 0),
+          jatuh_tempo: c[6] || '-',
+          status: (c[7] || 'BELUM LUNAS').toUpperCase()
+        };
+      }).filter(x => x.jenis !== 'JENIS' && x.status !== 'LUNAS');
+      localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
+    }
+    bukaModalHutangPiutang();
+    tampilToast(`✅ ${daftarHutangPiutang.length} tagihan aktif dimuat!`);
+  } catch (e) {
+    tampilToast('Gagal menarik data Hutang/Piutang.');
+  }
 }
 
 async function bukaModalRiwayat() {

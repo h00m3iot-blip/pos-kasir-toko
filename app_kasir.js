@@ -327,4 +327,81 @@ function lanjutkanHoldIndex(idx) {
   renderKeranjang();
   tampilToast(`▶️ Melanjutkan: ${h.nama}`);
 }
+let streamKameraAktif = null;
+let intervalScanAktif = null;
+
+function tutupScannerKamera() {
+  if (intervalScanAktif) { clearInterval(intervalScanAktif); intervalScanAktif = null; }
+  if (streamKameraAktif) {
+    streamKameraAktif.getTracks().forEach(t => t.stop());
+    streamKameraAktif = null;
+  }
+  tutupModal();
+}
+
+async function bukaScannerKamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    tampilToast('Kamera tidak didukung di browser ini.');
+    return;
+  }
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:16px; width:92%; max-width:440px; padding:16px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="font-size:15px; font-weight:800; color:#7dd3fc;">📷 Arahkan Kamera ke Barcode</h3>
+        <button onclick="tutupScannerKamera()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:5px 11px; font-weight:bold;">✕ Tutup</button>
+      </div>
+      <div style="position:relative; width:100%; height:240px; background:#000; border-radius:12px; overflow:hidden;">
+        <video id="vidScannerBarcode" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
+        <div style="position:absolute; top:50%; left:10%; right:10%; height:2px; background:#ef4444; box-shadow:0 0 8px #ef4444;"></div>
+      </div>
+      <p id="lblStatusScan" style="font-size:12px; color:#94a3b8; text-align:center;">Menyalakan kamera belakang...</p>
+    </div>
+  `);
+
+  try {
+    streamKameraAktif = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
+    const vid = document.getElementById('vidScannerBarcode');
+    if (vid) vid.srcObject = streamKameraAktif;
+
+    if (!('BarcodeDetector' in window)) {
+      document.getElementById('lblStatusScan').textContent = 'Gunakan Google Chrome terbaru di Android untuk deteksi barcode otomatis.';
+      return;
+    }
+
+    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a', 'upc_e'] });
+    document.getElementById('lblStatusScan').textContent = 'Siap memindai barcode kemasan...';
+
+    let jedaScan = false;
+    intervalScanAktif = setInterval(async () => {
+      if (jedaScan || !vid || vid.readyState < 2) return;
+      try {
+        const codes = await detector.detect(vid);
+        if (codes && codes.length > 0) {
+          const kode = String(codes[0].rawValue || '').trim();
+          const prod = daftarProduk.find(p => p.barcode === kode);
+          if (prod) {
+            jedaScan = true;
+            tambahKeKeranjang(prod.barcode);
+            tampilToast(`✅ Terpindai: ${prod.nama}`);
+            // Bunyi beep singkat
+            try {
+              const c = new (window.AudioContext || window.webkitAudioContext)();
+              const o = c.createOscillator(); o.frequency.value = 1200;
+              o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.1);
+            } catch (e) {}
+            setTimeout(() => { jedaScan = false; }, 1200);
+          } else {
+            document.getElementById('lblStatusScan').textContent = `Kode terbaca (${kode}), tidak ada di master produk.`;
+          }
+        }
+      } catch (e) {}
+    }, 250);
+  } catch (err) {
+    document.getElementById('lblStatusScan').textContent = 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser.';
+  }
+}
 
