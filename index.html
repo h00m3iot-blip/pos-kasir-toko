@@ -1,230 +1,333 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>POS Frozen & Sayur Segar - Tablet Edition</title>
-  <link rel="stylesheet" href="tailwind.css" />
+  <title>Sales Order Pro — Lapangan</title>
   <style>
-    * { -webkit-tap-highlight-color: transparent; user-select: none; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; overflow: hidden; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    :root {
+      --bg-main: #090e1a;
+      --bg-card: #131c31;
+      --bg-input: #0b1120;
+      --border: #1e293b;
+      --border-light: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-amber: #f59e0b;
+      --accent-emerald: #10b981;
+      --accent-sky: #0ea5e9;
+      --accent-rose: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-main); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; padding-bottom: 135px; }
+    .hidden { display: none !important; }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .flex-1 { flex: 1; }
+    .items-center { align-items: center; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
 
-    /* Kotak Tegas & Warna Tombol Kasir */
-    .kotak-bayar-tegas {
-      background-color: #1e293b !important;
-      border: 2px solid #38bdf8 !important;
-      border-radius: 16px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      border-bottom: 1px solid var(--border-light);
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.45);
     }
-    .btn-hold-normal {
-      background-color: #ea580c !important;
-      border: 2px solid #fdba74 !important;
-      color: #ffffff !important;
+    .brand-title { font-size: 15px; font-weight: 800; letter-spacing: 0.4px; color: #fbbf24; display: flex; align-items: center; gap: 6px; }
+    .sub-info { font-size: 11px; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; }
+    .badge-gps { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); padding: 1px 7px; border-radius: 99px; font-weight: 700; font-size: 10px; }
+    .btn-sync { background: linear-gradient(135deg, #0284c7, #0369a1); color: #fff; border: none; border-radius: 10px; padding: 8px 13px; font-weight: 700; font-size: 12px; display: flex; align-items: center; gap: 5px; box-shadow: 0 2px 10px rgba(2,132,199,0.35); }
+    .btn-sync:active { transform: scale(0.96); }
+
+    main { padding: 14px; max-width: 600px; width: 100%; margin: 0 auto; flex: 1; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+    .card-highlight { background: linear-gradient(145deg, #172038, #111827); border: 1px solid #2d3b59; border-radius: 14px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; cursor: pointer; }
+    .label-tiny { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #fbbf24; }
+    .pelanggan-name { font-size: 14px; font-weight: 800; color: #fff; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pill-metode { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid #059669; padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+
+    .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    input, select {
+      background: var(--bg-input);
+      border: 1px solid var(--border-light);
+      color: #fff;
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 13px;
+      outline: none;
+      width: 100%;
     }
-    .btn-hold-aktif {
-      background-color: #dc2626 !important;
-      border: 2px solid #fde047 !important;
-      color: #ffffff !important;
-      animation: kedipHold 1.2s infinite;
+    input:focus, select:focus { border-color: var(--accent-amber); }
+    label.field-lbl { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+
+    /* Katalog Grid 2 Kolom Sejajar */
+    #boxKatalogSO {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
     }
-    .btn-struk-terakhir {
-      background-color: #7c3aed !important;
-      border: 2px solid #c4b5fd !important;
-      color: #ffffff !important;
+    #boxKatalogSO > div {
+      background: var(--bg-card) !important;
+      border: 1px solid var(--border-light) !important;
+      border-radius: 12px !important;
+      padding: 10px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
     }
-    .btn-bayar-utama {
-      background-color: #16a34a !important;
-      border: 2px solid #86efac !important;
-      color: #ffffff !important;
+
+    #boxKatalogSO button {
+      border-radius: 9px;
+      font-weight: 800;
+      color: #fff;
+      border: none;
+      min-width: 34px;
+      height: 34px;
+      font-size: 15px;
+      background: #0284c7;
     }
-    @keyframes kedipHold {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(253, 224, 71, 0.6); }
-      50% { transform: scale(1.02); box-shadow: 0 0 12px 2px rgba(253, 224, 71, 0.8); }
+
+    .btn-primary { width: 100%; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border: none; border-radius: 12px; padding: 12px; font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(245,158,11,0.3); }
+    .btn-success { width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; border-radius: 12px; padding: 12px; font-weight: 800; font-size: 13px; box-shadow: 0 4px 14px rgba(16,185,129,0.3); }
+
+    #barKeranjangSO {
+      position: fixed;
+      bottom: 62px;
+      left: 0;
+      right: 0;
+      background: rgba(15, 23, 42, 0.96);
+      border-top: 1.5px solid var(--accent-amber);
+      padding: 10px 16px;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 25;
+      box-shadow: 0 -6px 20px rgba(0,0,0,0.5);
     }
-        /* Format Cetak Struk 58mm Khusus Browser Laptop / PC */
-    #areaStrukPrint { display: none; }
-    @media print {
-      @page { margin: 0; size: 58mm auto; }
-      body * { visibility: hidden !important; }
-      #areaStrukPrint, #areaStrukPrint * { visibility: visible !important; }
-      #areaStrukPrint {
-        display: block !important;
-        position: fixed;
-        left: 0;
-        top: 0;
-        width: 56mm;
-        padding: 2mm;
-        background: #ffffff !important;
-        color: #000000 !important;
-        font-family: 'Courier New', monospace;
-        font-size: 11px;
-        line-height: 1.3;
-      }
-    /* Otomatis Putar ke Mode Landscape Jika Layar Android Posisi Berdiri (Portrait) */
-    @media screen and (orientation: portrait) and (max-width: 900px) {
-      html {
-        transform: rotate(-90deg);
-        transform-origin: left top;
-        width: 100vh;
-        height: 100vw;
-        overflow-x: hidden;
-        position: absolute;
-        top: 100%;
-        left: 0;
-      }
-      body {
-        width: 100vh !important;
-        height: 100vw !important;
-      }
+    #barKeranjangSO button { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; font-size: 12px; }
+
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 62px;
+      background: #0b1120;
+      border-top: 1px solid var(--border-light);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 30;
     }
+    nav button { background: transparent; border: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 700; }
+    .text-amber-400 { color: #fbbf24 !important; }
+    .text-slate-400 { color: #64748b !important; }
+
+    #modalSO { position: fixed; inset: 0; background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 14px; z-index: 50; }
+    #modalSOContent > div { background: #1e293b; border: 1.5px solid #475569; border-radius: 18px; width: 100%; max-width: 440px; padding: 18px; color: #f8fafc; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
+    #toastSO { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); background: #0f172a; border: 1px solid #fbbf24; color: #fff; padding: 8px 16px; border-radius: 99px; font-size: 12px; font-weight: 700; z-index: 60; }
+
+    .space-y-2 > * + * { margin-top: 8px; }
+    .space-y-3 > * + * { margin-top: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .bg-slate-900 { background: #0f172a; border-radius: 10px; padding: 10px; }
+    .bg-slate-800 { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 12px; }
+    .bg-green-600 { background: #16a34a; color: #fff; display: block; text-align: center; padding: 11px; border-radius: 10px; font-weight: 800; text-decoration: none; }
+    .bg-emerald-600 { background: #059669; color: #fff; width: 100%; padding: 12px; border-radius: 11px; font-weight: 800; border: none; }
+    .bg-slate-700 { background: #334155; color: #fff; width: 100%; padding: 10px; border-radius: 10px; font-weight: 700; border: none; }
+    .bg-rose-600 { background: #dc2626 !important; color: #fff; border: none; border-radius: 6px; padding: 3px 9px; font-weight: 800; }
+    .text-emerald-400 { color: #34d399; font-weight: 700; }
+    .text-sky-400 { color: #38bdf8; }
+    .text-xs { font-size: 12px; }
+    .text-sm { font-size: 14px; }
+    .text-base { font-size: 16px; }
+    .text-lg { font-size: 18px; }
+    .text-4xl { font-size: 36px; }
+    .text-center { text-align: center; }
+    .font-bold { font-weight: 700; }
+    .font-extrabold { font-weight: 800; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .min-w-0 { min-width: 0; }
+    .shrink-0 { flex-shrink: 0; }
   </style>
 </head>
-<body class="h-screen flex flex-col">
+<body>
 
-  <!-- HEADER ATAS -->
-  <header class="bg-slate-900 border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2 flex-wrap shrink-0">
-    <div class="flex items-center gap-2.5">
-      <div class="w-9 h-9 rounded-lg bg-sky-600 flex items-center justify-center font-bold text-base text-white">POS</div>
-      <div>
-        <h1 id="lblNamaTokoHeader" class="font-bold text-sm lg:text-base leading-tight text-white">TOKO FROZEN & SAYUR SEGAR</h1>
-        <p id="lblClock" class="text-[11px] text-slate-400">Memuat waktu...</p>
+  <header>
+    <div>
+      <div class="brand-title">🚚 SALES ORDER PRO</div>
+      <div class="sub-info">
+        <span>Sales: <b id="lblNamaSales" style="color:#7dd3fc;">-</b></span>
+        <span id="lblStatusGps" onclick="ambilLokasiGPS(true)" class="badge-gps" style="cursor:pointer;">📍 GPS Siap</span>
       </div>
     </div>
-
-    <div class="flex items-center gap-1.5 flex-wrap justify-end">
-      <button onclick="bukaModalSalesOrder()" class="relative bg-amber-600 hover:bg-amber-500 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        📋 SO <span id="badgeSO" class="hidden bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
-      </button>
-      <button onclick="bukaModalProduk()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        📦 Produk
-      </button>
-      <button onclick="bukaModalStokMasuk()" class="bg-teal-600 hover:bg-teal-500 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        📥 Stok Masuk
-      </button>
-      <button onclick="bukaModalMenuLain()" class="bg-cyan-700 hover:bg-cyan-600 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        🗂️ Menu
-      </button>
-      <button onclick="uploadAntreanCloud()" id="btnUpload" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        ☁️ UPLOAD (<span id="lblAntrean">0</span>)
-      </button>
-      <button onclick="tarikSemuaMasterCloud()" class="bg-sky-700 hover:bg-sky-600 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        🔄 Sync
-      </button>
-      <button onclick="bukaModalPrinter()" id="btnPrinter" class="bg-violet-700 hover:bg-violet-600 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        🖨️
-      </button>
-      <button onclick="bukaModalSetting()" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold px-2.5 py-2 rounded-lg text-xs transition">
-        ⚙️
-      </button>
-    </div>
+    <button onclick="sinkronMasterSales(true)" class="btn-sync">🔄 Sync</button>
   </header>
-
-  <!-- KONTEN UTAMA -->
-  <main class="flex-1 flex overflow-hidden">
-    <section class="flex-1 flex flex-col p-3 gap-2.5 overflow-hidden border-r border-slate-700">
-      <div class="flex gap-2 shrink-0">
-        <input id="inpCari" type="text" placeholder="Scan Barcode USB atau ketik nama produk..."
-          class="flex-1 bg-slate-800 border border-slate-600 focus:border-sky-400 rounded-xl px-4 py-2 text-white text-sm outline-none"
-          oninput="renderProduk()" onkeydown="cekEnterBarcode(event)" autofocus />
-        <button onclick="bukaScannerKamera()" class="bg-sky-600 hover:bg-sky-500 text-white px-3.5 rounded-xl text-xs font-bold shrink-0">📷 Scan</button>
-        <button onclick="document.getElementById('inpCari').value=''; renderProduk(); document.getElementById('inpCari').focus();"
-          class="bg-slate-700 hover:bg-slate-600 text-white px-3.5 rounded-xl text-xs font-semibold">Reset</button>
+  <!-- TAB 1: KATALOG & BUAT ORDER -->
+  <main id="tabOrder">
+    <div onclick="pindahTabSales('tabPelanggan')" class="card-highlight">
+      <div class="min-w-0" style="padding-right:10px;">
+        <div class="label-tiny">🏪 Pelanggan / Toko Tujuan (Ketuk untuk ubah)</div>
+        <div id="lblPelangganAktifRingkas" class="pelanggan-name">Pelanggan Umum (Ecer)</div>
       </div>
-      <div id="barKategori" class="flex gap-2 overflow-x-auto pb-1 shrink-0"></div>
-      <div id="gridProduk" class="flex-1 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 overflow-y-auto content-start pr-1"></div>
-    </section>
-    <!-- PANEL KANAN: KERANJANG, PENCARIAN PELANGGAN, POIN & PEMBAYARAN -->
-    <aside class="w-[360px] lg:w-[410px] bg-slate-900 flex flex-col shrink-0 text-white" style="border-left: 1px solid #334155;">
-      
-      <!-- 1. HEADER KERANJANG: CARI HP/NAMA + DROPDOWN MEMBER + TOMBOL HAPUS CEPAT -->
-      <div class="p-2.5 bg-slate-800 border-b border-slate-700 space-y-2 shrink-0">
-        <div style="display:grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap:6px; align-items:center;">
-          <input id="inpCariMember" type="text" placeholder="🔍 HP / Nama..."
-            oninput="renderDropdownMember()"
-            style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:7px 8px; font-size:12px; color:#ffffff; outline:none;" />
-          
-          <select id="selMemberAktif" onchange="pilihMemberKeranjang()"
-            style="width:100%; min-width:0; background:#334155; border:1px solid #475569; border-radius:8px; padding:7px 8px; font-size:12px; font-weight:700; color:#ffffff; outline:none;">
-            <option value="-1">Pelanggan Umum</option>
-          </select>
+      <span id="lblMetodeRingkas" class="pill-metode">TUNAI</span>
+    </div>
 
-          <button onclick="kosongkanKeranjang()" title="Kosongkan Semua Item Keranjang"
-            style="background:#dc2626; color:#ffffff; border:1px solid #f87171; border-radius:8px; padding:7px 10px; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
-            🗑️ Hapus
-          </button>
-        </div>
+    <div class="search-row">
+      <input id="inpCariSO" type="text" placeholder="🔍 Cari nama barang atau kode..." oninput="renderKatalogSO()" style="flex:1;" />
+      <button onclick="bukaScannerKameraSO()" style="background:#0284c7; color:#fff; border:none; border-radius:11px; padding:0 13px; font-size:16px; font-weight:bold; flex-shrink:0;" title="Scan Barcode Kamera">📷</button>
+      <select id="selKatSO" onchange="renderKatalogSO()" style="max-width:110px;">
+        <option value="">Semua</option>
+      </select>
+    </div>
 
-        <!-- Baris Info Poin & Tukar Diskon (Muncul Otomatis Jika Memilih Member) -->
-        <div id="boxInfoPoin" class="hidden" style="display:flex; align-items:center; justify-content:space-between; background:#0f172a; border:1px solid #334155; padding:5px 10px; border-radius:8px; font-size:11px;">
-          <span id="lblPoinMember" style="color:#fbbf24; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Poin: 0</span>
-          <button onclick="tukarPoinDiskon()" style="background:#d97706; color:#ffffff; border:none; border-radius:6px; padding:3px 8px; font-weight:800; font-size:11px; cursor:pointer; flex-shrink:0;">
-            🎁 Tukar Poin
-          </button>
-        </div>
-
-        <!-- Baris Penanda Pesanan Sales Order (Muncul Otomatis Saat Memproses SO) -->
-        <div id="boxPelangganSO" class="hidden" style="background:rgba(120, 53, 15, 0.55); border:1px solid #f59e0b; padding:5px 10px; border-radius:8px; font-size:11px; color:#fde68a; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-          📋 Pelanggan SO: <span id="lblNamaPelangganSO">-</span>
-        </div>
-      </div>
-
-      <!-- 2. DAFTAR ITEM BELANJA (SCROLLABLE) -->
-      <div id="listKeranjang" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
-
-      <!-- 3. KOTAK RINGKASAN TAGIHAN & TOMBOL AKSI CEPAT -->
-      <div class="p-2.5 bg-slate-950/70 border-t border-slate-700 shrink-0">
-        <div class="kotak-bayar-tegas p-3 space-y-2.5">
-          <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#cbd5e1; border-bottom:1px solid #334155; padding-bottom:6px;">
-            <span>Total Item Belanja:</span>
-            <span id="lblTotalItem" style="font-weight:800; color:#ffffff;">0 item</span>
-          </div>
-
-          <!-- Baris Potongan Poin (Otomatis Muncul Jika Ada Tukar Poin) -->
-          <div id="boxPotonganPoin" style="display:none; justify-content:space-between; align-items:center; font-size:12px; color:#fbbf24; background:rgba(217, 119, 6, 0.15); border:1px dashed #f59e0b; padding:4px 8px; border-radius:6px;">
-            <span>🎁 Potongan Poin (<span id="lblJmlPoinTukar">0</span> poin):</span>
-            <span id="lblNilaiPotonganPoin" style="font-weight:800;">-Rp 0</span>
-          </div>
-
-          <div style="display:flex; justify-content:space-between; align-items:baseline;">
-            <span style="font-size:13px; font-weight:800; color:#e2e8f0;">TOTAL TAGIHAN</span>
-            <span id="lblTotalTagihan" style="font-size:24px; font-weight:900; color:#34d399;">Rp 0</span>
-          </div>
-
-          <!-- Tombol Hold Antrean (Berubah Warna Otomatis) & Cetak Struk Terakhir -->
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:2px;">
-            <button id="btnHoldKasir" onclick="tahanKeranjangHold()" class="btn-hold-normal font-bold py-2.5 rounded-xl text-xs lg:text-sm transition">
-              ⏸️ Hold (<span id="lblHoldCount">0</span>)
-            </button>
-            <button onclick="cetakNotaTerakhir()" class="btn-struk-terakhir font-bold py-2.5 rounded-xl text-xs lg:text-sm transition">
-              🧾 Struk Terakhir
-            </button>
-          </div>
-
-          <!-- Tombol Utama Bayar -->
-          <button onclick="bukaModalBayar()" class="btn-bayar-utama w-full font-extrabold py-3.5 rounded-xl text-base transition">
-            💳 BAYAR & CETAK STRUK
-          </button>
-        </div>
-      </div>
-
-    </aside>
+    <div id="boxKatalogSO"></div>
   </main>
 
-  <!-- KONTAINER MODAL DINAMIS & TOAST -->
-  <div id="modalContainer" class="text-white"></div>
-  <div id="areaStrukPrint"></div>
-  <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-950 border border-slate-600 text-white text-sm font-semibold px-4 py-3 rounded-xl z-[70] shadow-xl max-w-md text-center"></div>
+  <!-- TAB 2: PILIH PELANGGAN & METODE BAYAR -->
+  <main id="tabPelanggan" class="hidden">
+    <div class="card space-y-3">
+      <h2 style="font-size:15px; font-weight:800; color:#fbbf24; border-bottom:1px solid #334155; padding-bottom:8px;">🏪 Data Pelanggan & Pembayaran</h2>
+      <div>
+        <label class="field-lbl">Pilih Member / Warung Terdaftar:</label>
+        <select id="selMemberSO" onchange="pilihMemberSO()">
+          <option value="-1">-- Pelanggan Baru / Non-Member --</option>
+        </select>
+      </div>
+      <div id="boxDetailLimitMember" class="bg-slate-900 text-xs" style="color:#cbd5e1; border:1px solid #334155;">
+        Level Harga: <b>Umum / Ecer</b>
+      </div>
+      <div>
+        <label class="field-lbl">Atau Ketik Nama Toko / Pelanggan Baru:</label>
+        <input id="inpNamaTokoBaru" type="text" oninput="updateRingkasanPelanggan()" placeholder="Contoh: Warung Bu Siti Ciamis" />
+      </div>
+      <div class="grid-2">
+        <div>
+          <label class="field-lbl">Metode Pembayaran:</label>
+          <select id="selMetodeSO" onchange="updateRingkasanPelanggan()" style="color:#6ee7b7; font-weight:700;">
+            <option value="TUNAI">💵 Tunai COD</option>
+            <option value="QRIS">📱 Transfer / QRIS</option>
+            <option value="TEMPO">📒 Tempo / Kredit</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-lbl">No WhatsApp Toko:</label>
+          <input id="inpWaPelangganSO" type="tel" placeholder="08xxxxxxxxxx" />
+        </div>
+      </div>
+      <button onclick="pindahTabSales('tabOrder')" class="btn-primary">✅ Lanjut Pilih Barang Order</button>
+      <button onclick="bukaModalCheckInSO()" style="width:100%; background:#0284c7; color:#fff; border:none; border-radius:12px; padding:11px; font-weight:800; font-size:13px;">
+        📍 Check-In Kunjungan (Tanpa Order)
+      </button>
+        <button onclick="bukaModalTitipBayarSO()" style="width:100%; background:#059669; color:#fff; border:none; border-radius:12px; padding:11px; font-weight:800; font-size:13px;">
+        💵 Catat Titip Bayar Piutang
+      </button>
+    </div>
+  </main>
 
-  <!-- PEMANGGILAN MODUL SEPERTI TAB ARDUINO IDE -->
-  <script src="app_config.js"></script>
-  <script src="app_kasir.js"></script>
-  <script src="app_transaksi.js"></script>
-  <script src="app_operasional.js"></script>
-  <script src="app_printer.js"></script>
+  <!-- TAB 3: RIWAYAT ORDER SALES -->
+  <main id="tabRiwayat" class="hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h2 style="font-size:16px; font-weight:800; color:#fbbf24;">📜 Riwayat Order Lapangan</h2>
+      <span id="lblTotalOmzetSales" style="font-size:11.5px; color:#34d399; font-weight:800;">Hari ini: Rp 0</span>
+    </div>
+
+    <!-- Kolom Cari & Filter Tanggal -->
+    <div style="display:flex; gap:6px; margin-bottom:10px;">
+      <input id="inpCariRiwayatSO" type="text" placeholder="🔍 Cari warung / barang..." oninput="renderRiwayatSO()"
+        style="flex:1.4; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:8px 10px; font-size:12px; color:#f8fafc;" />
+      <input id="inpTglRiwayatSO" type="date" onchange="renderRiwayatSO()"
+        style="flex:1; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:8px 8px; font-size:11.5px; color:#f8fafc;" />
+      <button type="button" onclick="document.getElementById('inpCariRiwayatSO').value=''; document.getElementById('inpTglRiwayatSO').value=''; renderRiwayatSO();"
+        style="background:#334155; color:#cbd5e1; border:none; border-radius:10px; padding:0 10px; font-weight:800; font-size:11px; cursor:pointer;" title="Reset Filter">✕</button>
+    </div>
+
+    <div id="boxRiwayatSO" class="space-y-2"></div>
+  </main>
+
+  <!-- TAB 4: PENGATURAN SALES -->
+  <main id="tabSetting" class="hidden">
+    <div class="card space-y-3">
+      <h2 style="font-size:15px; font-weight:800; color:#fbbf24; border-bottom:1px solid #334155; padding-bottom:8px;">⚙️ Pengaturan Akun & Mode</h2>
+      <div>
+        <label class="field-lbl">Mode Penggunaan HP:</label>
+        <select id="selPeranSO">
+          <option value="SALES">🚚 Sales Lapangan (Wajib Rekam GPS)</option>
+          <option value="TOKO">🏪 Petugas Dalam Toko (Tanpa GPS)</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-lbl">Nama Sales / Petugas Toko:</label>
+        <input id="inpSetNamaSales" placeholder="Contoh: Sales 1 / Pegawai Toko" />
+      </div>
+      <div>
+        <label class="field-lbl">PIN Keamanan (Dari Owner):</label>
+        <input id="inpSetPinSales" type="password" placeholder="Masukkan PIN aktif..." />
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <label class="field-lbl" style="margin:0;">URL Web App Google Apps Script:</label>
+          <button type="button" id="btnBukaKunciUrlSO" onclick="bukaKunciUrlOwnerSO()" style="background:#334155; color:#fbbf24; border:1px solid #475569; border-radius:6px; padding:2px 8px; font-size:10px; font-weight:800;">🔓 Ubah (PIN Owner)</button>
+        </div>
+        <input id="inpSetUrlSO" readonly placeholder="Terkunci (Ketuk Ubah untuk isi)..." style="opacity:0.75;" />
+      </div>
+      <button onclick="simpanSettingSales()" class="btn-success">💾 Simpan & Tarik Data Produk</button>
+    </div>
+
+    <!-- Pengaturan Printer Portabel Bluetooth 58mm -->
+    <div class="card space-y-2" style="margin-top:12px;">
+      <h3 style="font-size:14px; font-weight:800; color:#38bdf8;">🖨️ Printer Portabel 58mm (Opsional)</h3>
+      <div id="lblPrinterSO" style="font-size:11px; color:#94a3b8;">Belum ada printer Bluetooth dipilih.</div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" onclick="pindaiPrinterSO()" style="flex:1; background:#0284c7; color:white; border:none; border-radius:9px; padding:9px; font-weight:800; font-size:12px;">🔍 Pilih Printer</button>
+        <button type="button" onclick="tesCetakPrinterSO()" style="background:#7c3aed; color:white; border:none; border-radius:9px; padding:9px 14px; font-weight:800; font-size:12px;">Tes Cetak</button>
+      </div>
+    </div>
+  </main>
+
+
+  <!-- Bar Keranjang Melayang -->
+  <div id="barKeranjangSO" class="hidden">
+    <div>
+      <div style="font-size:10px; color:#94a3b8;">Keranjang (<span id="lblJmlItemSO">0</span> item)</div>
+      <div id="lblTotalSO" style="font-size:16px; font-weight:800; color:#fbbf24;">Rp 0</div>
+    </div>
+    <button onclick="bukaKeranjangSO()">🛒 Review & Kirim Order</button>
+  </div>
+
+  <!-- Navigasi 4 Tab Bawah -->
+  <nav>
+    <button id="nav-tabOrder" onclick="pindahTabSales('tabOrder')" class="text-amber-400">
+      <span style="font-size:17px;">📦</span><span>Order</span>
+    </button>
+    <button id="nav-tabPelanggan" onclick="pindahTabSales('tabPelanggan')" class="text-slate-400">
+      <span style="font-size:17px;">🏪</span><span>Pelanggan</span>
+    </button>
+    <button id="nav-tabRiwayat" onclick="pindahTabSales('tabRiwayat')" class="text-slate-400">
+      <span style="font-size:17px;">📜</span><span>Riwayat</span>
+    </button>
+    <button id="nav-tabSetting" onclick="pindahTabSales('tabSetting')" class="text-slate-400">
+      <span style="font-size:17px;">⚙️</span><span>Setting</span>
+    </button>
+  </nav>
+
+  <!-- Modal & Toast -->
+  <div id="modalSO" class="hidden" onclick="if(event.target===this) tutupModalSO()">
+    <div id="modalSOContent" style="width:100%; display:flex; justify-content:center;"></div>
+  </div>
+  <div id="toastSO" class="hidden"></div>
+
+  <script src="capacitor.js"></script>
+  <script src="app_sales.js"></script>
 </body>
 </html>
+

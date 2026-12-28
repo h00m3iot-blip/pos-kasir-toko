@@ -7,10 +7,23 @@ function bukaModalProduk() {
         <h2 class="text-lg font-bold text-indigo-300">📦 Tambah / Edit Produk</h2>
         <button onclick="tutupModal()" class="text-xl font-bold">✕</button>
       </div>
-      <select id="selEditProduk" onchange="isiFormProduk()" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm">
-        <option value="-1">+ Tambah Produk Baru</option>
-        ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (${escHtml(p.barcode)})</option>`).join('')}
-      </select>
+
+      <!-- Kotak Pencarian Ketik Cepat / Scan Barcode Produk -->
+      <input id="inpCariEditProduk" type="text" placeholder="🔍 Ketik nama produk atau scan barcode untuk mencari..."
+        oninput="filterDropdownEditProduk()"
+        class="w-full bg-slate-950 border border-indigo-500/60 focus:border-indigo-400 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+
+      <div class="flex gap-2">
+        <select id="selEditProduk" onchange="isiFormProduk()" class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm">
+          <option value="-1">+ Tambah Produk Baru</option>
+          ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (${escHtml(p.barcode)})</option>`).join('')}
+        </select>
+        <button type="button" onclick="klikTombolCetakLabel()"
+          class="bg-amber-600 hover:bg-amber-500 text-white px-3.5 py-2 rounded-xl font-bold text-xs shrink-0">
+          🏷️ Cetak Label
+        </button>
+      </div>
+
       <div class="grid grid-cols-2 gap-3 text-xs">
         <div><label class="text-slate-400">Barcode:</label><input id="prdBarcode" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
         <div><label class="text-slate-400">Kategori:</label><input id="prdKategori" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
@@ -30,6 +43,39 @@ function bukaModalProduk() {
   `);
   isiFormProduk();
 }
+
+function filterDropdownEditProduk() {
+  const q = (document.getElementById('inpCariEditProduk')?.value || '').toLowerCase().trim();
+  const sel = document.getElementById('selEditProduk');
+  if (!sel) return;
+
+  const hasil = daftarProduk
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => !q || p.nama.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q));
+
+  sel.innerHTML =
+    (!q ? '<option value="-1">+ Tambah Produk Baru</option>' : '') +
+    (hasil.length === 0
+      ? '<option value="-1">Produk tidak ditemukan...</option>'
+      : hasil.map(({ p, i }) => `<option value="${i}">${escHtml(p.nama)} (${escHtml(p.barcode)})</option>`).join(''));
+
+  isiFormProduk();
+}
+
+function klikTombolCetakLabel() {
+  const sel = document.getElementById('selEditProduk');
+  const idx = sel ? Number(sel.value) : -1;
+  if (idx < 0 || !daftarProduk[idx]) {
+    tampilToast('Pilih produk dari daftar di sebelah kiri dulu!');
+    return;
+  }
+  if (typeof bukaDialogCetakLabel !== 'function') {
+    tampilToast('⚠️ Fungsi cetak label belum terpasang di app_printer.js!');
+    return;
+  }
+  bukaDialogCetakLabel(idx);
+}
+
 
 function isiFormProduk() {
   const idx = Number(document.getElementById('selEditProduk').value);
@@ -236,6 +282,7 @@ function simpanFakturSM() {
   if (sumber === 'HUTANG' && sup === 'Supplier Umum') { tampilToast('Pilih nama supplier untuk pembelian tempo!'); return; }
   const waktu = waktuSekarang();
   const noFak = 'PO-' + waktu.replace(/[-: ]/g, '').slice(4);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   let tot = 0;
 
   keranjangSM.forEach(it => {
@@ -244,19 +291,19 @@ function simpanFakturSM() {
     if (p) {
       p.beli = it.hargaBeli;
       p.stok = Number((p.stok + it.qty).toFixed(2));
-      catatKartuStok(p.barcode, p.nama, 'MASUK', it.qty, p.stok, `Pembelian ${noFak} (${sup})`);
+      catatKartuStok(p.barcode, p.nama, 'MASUK', it.qty, p.stok, `Pembelian ${noFak} (${sup}) [${namaKasir}]`);
       antreanCloud.push({
         tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
         harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
-        stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+        stok: p.stok, delta_stok: Number(it.qty), kategori: p.kategori, tgl_expired: p.exp
       });
     }
   });
 
   if (tot > 0) {
     const kr = sumber === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (sumber === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['2-101', 'Hutang Usaha']);
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noFak, keterangan: `Pembelian (${sup})`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: tot, kredit: 0 });
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noFak, keterangan: `Pembelian (${sup})`, kode_akun: kr[0], nama_akun: kr[1], debit: 0, kredit: tot });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noFak, keterangan: `Pembelian (${sup}) [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: tot, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noFak, keterangan: `Pembelian (${sup}) [${namaKasir}]`, kode_akun: kr[0], nama_akun: kr[1], debit: 0, kredit: tot });
     if (sumber === 'HUTANG') {
       const hp = { tabel: 'Hutang_Piutang', waktu, jenis: 'HUTANG', nama_pihak: sup, total: tot, dibayar: 0, sisa: tot, jatuh_tempo: document.getElementById('smJT').value || '-', status: 'BELUM LUNAS' };
       daftarHutangPiutang.push(hp);
@@ -266,12 +313,14 @@ function simpanFakturSM() {
   }
 
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
-  updateBadgeAntrean();
+  if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+  else updateBadgeAntrean();
   renderProduk();
   tutupModal();
-  tampilToast(`Faktur ${noFak} tersimpan!`);
-  uploadAntreanCloud();
+  tampilToast(`Faktur ${noFak} tersimpan (${namaKasir})!`);
+  uploadAntreanCloud(false);
 }
+
 function bukaModalMenuLain() {
   const btnStyle = 'background:#334155; border:1px solid #475569; border-radius:14px; padding:16px 10px; font-size:14px; font-weight:800; color:#ffffff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; transition:0.15s;';
 
@@ -313,8 +362,11 @@ function bukaModalMenuLain() {
         <button onclick="bukaModalReturBeli()" style="${btnStyle} border-color:#f43f5e;">
           <span style="font-size:24px;">🚚</span><span>Retur Beli</span>
         </button>
-        <button onclick="bukaModalKartuStok()" style="${btnStyle} border-color:#38bdf8; grid-column:span 2;">
-          <span style="font-size:24px;">📜</span><span>Kartu Stok & Mutasi Barang</span>
+        <button onclick="bukaModalKartuStok()" style="${btnStyle} border-color:#38bdf8;">
+          <span style="font-size:24px;">📜</span><span>Kartu Stok</span>
+        </button>
+        <button onclick="bukaModalAksesSales()" style="${btnStyle} border-color:#fbbf24;">
+          <span style="font-size:24px;">🔐</span><span>Akses Sales</span>
         </button>
       </div>
 
@@ -325,7 +377,6 @@ function bukaModalMenuLain() {
     </div>
   `);
 }
-
 
 function bukaModalMember() {
   tampilkanModalHTML(`
@@ -405,16 +456,45 @@ function simpanSupplierBaru() {
   uploadAntreanCloud();
 }
 function bukaModalPengeluaran() {
+  const hr = waktuSekarang().slice(0, 10);
+  const logExp = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu).startsWith(hr));
+  const totalHari = logExp.reduce((a, b) => a + Number(b.nominal || 0), 0);
+
   tampilkanModalHTML(`
-    <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-md p-5 space-y-3">
-      <div class="flex justify-between border-b border-slate-700 pb-2"><h2 class="font-bold text-rose-400">💸 Catat Pengeluaran</h2><button onclick="tutupModal()">✕</button></div>
-      <input id="pngKet" placeholder="Keterangan Biaya" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm" />
-      <input id="pngNom" type="number" placeholder="Nominal (Rp)" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-base font-bold" />
-      <select id="pngSmb" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm">
-        <option value="KAS">Kas Laci Tunai (1-101)</option>
-        <option value="BANK">Bank / QRIS (1-102)</option>
-      </select>
-      <button onclick="simpanPengeluaran()" class="w-full bg-rose-600 py-3 rounded-xl font-bold text-sm">✅ Simpan Pengeluaran</button>
+    <div style="background:#1e293b; border:2px solid #f43f5e; border-radius:16px; width:95%; max-width:480px; max-height:88vh; display:flex; flex-direction:column; padding:18px; gap:10px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h2 style="font-size:16px; font-weight:800; color:#fb7185;">💸 Catat & Rincian Pengeluaran</h2>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+
+      <input id="pngKet" placeholder="Keterangan Biaya (Mis: Beli Plastik / Es Batu)" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:9px 12px; font-size:13px; color:white;" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input id="pngNom" type="number" placeholder="Nominal (Rp)" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:9px 12px; font-size:14px; font-weight:bold; color:white;" />
+        <select id="pngSmb" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:9px 10px; font-size:13px; color:white;">
+          <option value="KAS">Kas Laci Tunai (1-101)</option>
+          <option value="BANK">Bank / QRIS (1-102)</option>
+        </select>
+      </div>
+      <button onclick="simpanPengeluaran()" style="width:100%; background:#e11d48; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer;">✅ Simpan Pengeluaran</button>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #334155; padding-top:8px; margin-top:4px; font-size:12px;">
+        <span style="color:#94a3b8;">Rincian Hari Ini (${hr}):</span>
+        <b style="color:#fda4af;">Total: ${fmtRp(totalHari)}</b>
+      </div>
+
+      <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px; min-height:110px;">
+        ${logExp.length === 0
+          ? '<div style="text-align:center; color:#64748b; font-size:12px; padding:20px 0;">Belum ada catatan pengeluaran hari ini.</div>'
+          : logExp.slice().reverse().map(item => `
+              <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                <div style="min-width:0; flex:1; padding-right:8px;">
+                  <div style="font-weight:700; color:white; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(item.ket)}</div>
+                  <div style="font-size:10px; color:#94a3b8;">${item.waktu.slice(11, 16)} • Sumber: ${item.sumber}</div>
+                </div>
+                <div style="font-weight:800; color:#fb7185; flex-shrink:0;">-${fmtRp(item.nominal)}</div>
+              </div>
+            `).join('')}
+      </div>
     </div>
   `);
 }
@@ -423,31 +503,43 @@ function simpanPengeluaran() {
   const ket = document.getElementById('pngKet').value.trim();
   const nom = Number(document.getElementById('pngNom').value || 0);
   const smb = document.getElementById('pngSmb').value;
-  if (!ket || nom <= 0) return;
+  if (!ket || nom <= 0) { tampilToast('Isi keterangan dan nominal pengeluaran!'); return; }
+
   const w = waktuSekarang();
   const id = 'EXP-' + w.replace(/[-: ]/g, '').slice(4);
   const kr = smb === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : ['1-102', 'Bank / QRIS'];
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
+
+  // Simpan rincian lokal per tanggal agar otomatis reset saat ganti hari
+  const logExp = JSON.parse(localStorage.getItem('pos_log_exp') || '[]');
+  logExp.push({ waktu: w, id, ket, nominal: nom, sumber: smb, kasir: namaKasir });
+  if (logExp.length > 200) logExp.shift();
+  localStorage.setItem('pos_log_exp', JSON.stringify(logExp));
+
   antreanCloud.push({ tabel: 'Pengeluaran', waktu: w, id_exp: id, keterangan: ket, nominal: nom, sumber: smb });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: 'Biaya: ' + ket, kode_akun: '5-201', nama_akun: 'Beban Operasional', debit: nom, kredit: 0 });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: 'Biaya: ' + ket, kode_akun: kr[0], nama_akun: kr[1], debit: 0, kredit: nom });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: `Biaya: ${ket} [${namaKasir}]`, kode_akun: '5-201', nama_akun: 'Beban Operasional', debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: `Biaya: ${ket} [${namaKasir}]`, kode_akun: kr[0], nama_akun: kr[1], debit: 0, kredit: nom });
   localStorage.setItem('pos_exp_hari', Number(localStorage.getItem('pos_exp_hari') || 0) + nom);
-  updateBadgeAntrean();
-  tutupModal();
-  tampilToast('Pengeluaran dicatat!');
-  uploadAntreanCloud();
+
+  segarkanTombolUpload();
+  bukaModalPengeluaran();
+  tampilToast(`✅ Pengeluaran dicatat (${namaKasir})!`);
+  uploadAntreanCloud(false);
 }
 
 function bukaModalHutangPiutang() {
   const list = daftarHutangPiutang.map((hp, i) => ({ hp, i })).filter(x => x.hp.status !== 'LUNAS');
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:680px; max-height:85vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px; gap:8px; flex-wrap:wrap;">
         <h2 style="font-size:17px; font-weight:800; color:#fcd34d;">📒 Hutang & Piutang Aktif (Cicil / Lunas)</h2>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:6px;">
+          <button onclick="bukaModalSetoranSales()" style="background:#059669; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">💵 Setoran Sales</button>
           <button onclick="tarikHutangPiutangCloud()" style="background:#0284c7; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">☁️ Tarik dari Sheets</button>
           <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕</button>
         </div>
       </div>
+
 
       <div id="boxListHP" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
         ${list.length === 0
@@ -464,15 +556,17 @@ function bukaModalHutangPiutang() {
                   </div>
                   <div style="font-size:11px; color:#64748b;">Jatuh Tempo: ${escHtml(hp.jatuh_tempo || '-')}</div>
                 </div>
-                <button onclick="bukaFormBayarHP(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:9px 14px; font-weight:800; font-size:12px; cursor:pointer; flex-shrink:0;">
-                  💵 Cicil / Lunas
-                </button>
+                <div style="display:flex; gap:6px; flex-shrink:0;">
+                  <button onclick="kirimTagihanHPKeWA(${i})" style="background:#0284c7; color:white; border:none; border-radius:10px; padding:9px 10px; font-weight:800; font-size:12px; cursor:pointer;">📲 WA</button>
+                  <button onclick="bukaFormBayarHP(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:9px 14px; font-weight:800; font-size:12px; cursor:pointer;">💵 Cicil / Lunas</button>
+                </div>
               </div>
             `).join('')}
       </div>
     </div>
   `);
 }
+
 
 function bukaFormBayarHP(i) {
   const hp = daftarHutangPiutang[i];
@@ -537,6 +631,20 @@ function prosesBayarHP(i) {
   hp.status = (hp.sisa === 0) ? 'LUNAS' : 'CICIL';
 
   localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
+
+  // Catat uang masuk pelunasan/cicilan piutang tunai hari ini
+  if (hp.jenis === 'PIUTANG' && metodeKas === 'KAS') {
+    const keyPiutangHr = 'pos_piutang_masuk_' + w.slice(0, 10);
+    const lama = Number(localStorage.getItem(keyPiutangHr) || 0);
+    localStorage.setItem(keyPiutangHr, String(lama + bayarSekarang));
+  }
+
+  // Catat uang keluar pelunasan/cicilan hutang tunai hari ini
+  if (hp.jenis === 'HUTANG' && metodeKas === 'KAS') {
+    const keyHutangHr = 'pos_hutang_keluar_' + w.slice(0, 10);
+    const lamaH = Number(localStorage.getItem(keyHutangHr) || 0);
+    localStorage.setItem(keyHutangHr, String(lamaH + bayarSekarang));
+  }
 
   antreanCloud.push({
     tabel: 'Hutang_Piutang',
@@ -628,15 +736,19 @@ function renderListRiwayat(listData, isCloud) {
         <div style="font-weight:800; font-size:14px; color:#ffffff;">${escHtml(r.member)} • <span style="color:#34d399;">${fmtRp(r.total)}</span> (${escHtml(r.metode)})</div>
         ${r.rincianTeks ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(r.rincianTeks)}</div>` : ''}
       </div>
-      <button onclick="cetakStrukThermal(window.__riwayatTampil[${i}])" style="background:#7c3aed; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer; flex-shrink:0;">🖨️ Cetak</button>
+      <div style="display:flex; gap:6px; flex-shrink:0;">
+        <button onclick="kirimNotaKeWA(${i})" style="background:#16a34a; color:white; border:none; border-radius:8px; padding:8px 10px; font-weight:bold; font-size:12px; cursor:pointer;">📲 WA</button>
+        <button onclick="cetakStrukThermal(window.__riwayatTampil[${i}])" style="background:#7c3aed; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">🖨️ Cetak</button>
+      </div>
     </div>
   `).join('');
 }
 
+
 async function tarikRiwayatCloud() {
   if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
   const box = document.getElementById('boxListRiwayat');
-  if (box) box.innerHTML = '<p style="color:#38bdf8; text-align:center; padding:24px; font-size:13px;">⏳ Mengambil 50 nota terakhir dari Google Sheets...</p>';
+  if (box) box.innerHTML = '<p style="color:#38bdf8; text-align:center; padding:24px; font-size:13px;">⏳ Mengambil & menyimpan 50 nota terakhir dari Google Sheets...</p>';
   try {
     const text = await httpGetText(`${cloudURL}?tabel=Penjualan`);
     const lines = text.trim().split(/\r?\n/).filter(l => l.includes('|'));
@@ -659,31 +771,55 @@ async function tarikRiwayatCloud() {
         metode: c[5] || 'TUNAI', poin: 0
       };
     });
-    renderListRiwayat(hasilCloud, true);
+
+    if (hasilCloud.length > 0) {
+      // Gabungkan nota dari cloud dengan nota lokal tanpa duplikat ID, lalu simpan permanen!
+      const petaNota = new Map();
+      riwayatTransaksi.forEach(r => petaNota.set(r.idTrx, r));
+      hasilCloud.forEach(r => petaNota.set(r.idTrx, r));
+
+      riwayatTransaksi = Array.from(petaNota.values())
+        .sort((a, b) => String(a.waktu).localeCompare(String(b.waktu)))
+        .slice(-100);
+
+      localStorage.setItem('pos_riwayat', JSON.stringify(riwayatTransaksi));
+    }
+
+    renderListRiwayat(riwayatTransaksi.slice().reverse(), true);
+    tampilToast(`✅ ${hasilCloud.length} riwayat nota berhasil disimpan permanen di perangkat!`);
   } catch (e) {
     tampilToast('Gagal menarik riwayat dari Google Sheets.');
   }
 }
+
 
 function bukaModalTutupShift() {
   const hr = waktuSekarang().slice(0, 10);
   const trx = riwayatTransaksi.filter(r => r.waktu.startsWith(hr));
   const tunai = trx.filter(r => r.metode.includes('TUNAI')).reduce((a, b) => a + b.total, 0);
   const qris = trx.filter(r => r.metode.includes('QRIS')).reduce((a, b) => a + b.total, 0);
-  const exp = Number(localStorage.getItem('pos_exp_hari') || 0);
-  const kas = Math.max(0, tunai - exp);
-  window.__shiftData = { hr, jml: trx.length, tunai, qris, exp, kas };
+  const piutangMasuk = Number(localStorage.getItem('pos_piutang_masuk_' + hr) || 0);
+  const hutangKeluar = Number(localStorage.getItem('pos_hutang_keluar_' + hr) || 0);
+  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu).startsWith(hr));
+  const exp = logExpHr.reduce((a, b) => a + Number(b.nominal || 0), 0);
+  const kas = Math.max(0, tunai + piutangMasuk - hutangKeluar - exp);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
+
+  window.__shiftData = { hr, jml: trx.length, tunai, qris, piutangMasuk, hutangKeluar, exp, kas, kasir: namaKasir };
 
   tampilkanModalHTML(`
     <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-md p-5 space-y-3">
       <div class="flex justify-between border-b border-slate-700 pb-2"><h2 class="font-bold text-emerald-300">🔒 Tutup Shift Kasir</h2><button onclick="tutupModal()">✕</button></div>
       <div class="bg-slate-900 p-3 rounded-xl text-xs space-y-1">
         <div class="flex justify-between"><span>Tanggal:</span><b>${hr}</b></div>
+        <div class="flex justify-between"><span>Kasir Bertugas:</span><b class="text-sky-300">${escHtml(namaKasir)}</b></div>
         <div class="flex justify-between"><span>Jumlah Nota:</span><b>${trx.length}</b></div>
         <div class="flex justify-between"><span>Omzet Tunai:</span><b class="text-emerald-400">${fmtRp(tunai)}</b></div>
         <div class="flex justify-between"><span>Omzet QRIS:</span><b class="text-sky-400">${fmtRp(qris)}</b></div>
+        <div class="flex justify-between"><span>Terima Piutang Tunai:</span><b class="text-amber-300">+${fmtRp(piutangMasuk)}</b></div>
+        <div class="flex justify-between"><span>Bayar Hutang Tunai:</span><b class="text-rose-400">-${fmtRp(hutangKeluar)}</b></div>
         <div class="flex justify-between"><span>Pengeluaran:</span><b class="text-rose-400">-${fmtRp(exp)}</b></div>
-        <div class="flex justify-between border-t border-slate-700 pt-1 text-sm"><span>Kas Sistem:</span><b class="text-amber-400">${fmtRp(kas)}</b></div>
+        <div class="flex justify-between border-t border-slate-700 pt-1 text-sm"><span>Kas Laci Sistem:</span><b class="text-amber-400">${fmtRp(kas)}</b></div>
       </div>
       <input id="inpKasFisik" type="number" value="${kas}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-lg font-bold" />
       <button onclick="simpanTutupShift()" class="w-full bg-emerald-600 py-3 rounded-xl font-bold text-sm">✅ Simpan & Cetak Tutup Shift</button>
@@ -697,33 +833,40 @@ async function simpanTutupShift() {
   const selisih = f - d.kas;
   const waktu = waktuSekarang();
   const noBukti = 'CLS-' + Math.floor(1000 + Math.random() * 9000);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   const fmtAngka = (n) => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('id-ID');
 
+  // 1. Catat ke tab Jurnal Google Sheets lengkap dengan nama kasir
   antreanCloud.push({
     tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti,
-    keterangan: `Closing Shift (Fisik: Rp${fmtAngka(f)} | Selisih: Rp${fmtAngka(selisih)})`,
+    keterangan: `Closing Shift [${namaKasir}] (Fisik: Rp${fmtAngka(f)} | Selisih: Rp${fmtAngka(selisih)})`,
     kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: 0, kredit: 0
   });
 
+  // 2. Catat rekap ke tab Tutup_Shift
   antreanCloud.push({
     tabel: 'Tutup_Shift', waktu: waktu, tanggal: d.hr, jml_trx: d.jml,
     omzet_tunai: d.tunai, omzet_qris: d.qris, pengeluaran: d.exp,
-    kas_sistem: d.kas, kas_fisik: f, selisih: selisih
+    kas_sistem: d.kas, kas_fisik: f, selisih: selisih, kasir: namaKasir
   });
 
   localStorage.setItem('pos_exp_hari', '0');
-  updateBadgeAntrean();
+  segarkanTombolUpload();
   tutupModal();
-  tampilToast(`✅ Closing Shift (${noBukti}) tercatat!`);
+  tampilToast(`✅ Closing Shift ${namaKasir} (${noBukti}) tercatat!`);
 
   try {
     if (typeof cetakStrukTutupShift === 'function') {
-      await cetakStrukTutupShift({ noBukti, waktu, jml: d.jml, tunai: d.tunai, qris: d.qris, exp: d.exp, kas: d.kas, fisik: f, selisih });
+      await cetakStrukTutupShift({
+        noBukti, waktu, kasir: namaKasir, jml: d.jml, tunai: d.tunai,
+        qris: d.qris, exp: d.exp, kas: d.kas, fisik: f, selisih
+      });
     }
   } catch (e) {}
 
-  uploadAntreanCloud();
+  uploadAntreanCloud(false);
 }
+
 function bukaDashboardOwner() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #8b5cf6; border-radius:16px; width:92%; max-width:360px; padding:18px; color:#f8fafc;">
@@ -751,9 +894,9 @@ function cekPinDashboardOwner() {
   tampilkanIsiDashboardOwner();
 }
 
-function tampilkanIsiDashboardOwner() {
-  const hr = waktuSekarang().slice(0, 10);
-  const trxHari = riwayatTransaksi.filter(r => r.waktu.startsWith(hr));
+function tampilkanIsiDashboardOwner(tanggalPilih) {
+  const hr = tanggalPilih || waktuSekarang().slice(0, 10);
+  const trxHari = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(hr));
   let omzet = 0, modalHari = 0, omzetTunai = 0, omzetQris = 0;
   const rekapItem = {};
 
@@ -769,50 +912,145 @@ function tampilkanIsiDashboardOwner() {
     });
   });
 
-  const expHari = Number(localStorage.getItem('pos_exp_hari') || 0);
+  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu).startsWith(hr));
+  const expHari = logExpHr.reduce((a, b) => a + Number(b.nominal || 0), 0);
+  const piutangMasukHari = Number(localStorage.getItem('pos_piutang_masuk_' + hr) || 0);
+  const hutangKeluarHari = Number(localStorage.getItem('pos_hutang_keluar_' + hr) || 0);
   const labaKotor = omzet - Math.round(modalHari);
   const labaBersihEst = labaKotor - expHari;
-  const asetStok = daftarProduk.reduce((a, b) => a + (Number(b.beli || 0) * Number(b.stok || 0)), 0);
+
+  const asetStok = daftarProduk.reduce((a, b) => {
+    const sub = Number(b.beli || 0) * Number(b.stok || 0);
+    return a + (Math.abs(sub) < 500000000 ? sub : 0);
+  }, 0);
+  const jmlModalKosong = daftarProduk.filter(b => Number(b.beli || 0) <= 0).length;
+
   const listTipis = daftarProduk.filter(b => Number(b.stok || 0) <= 5).sort((a, b) => a.stok - b.stok);
   const totalPiutang = daftarHutangPiutang.filter(x => x.jenis === 'PIUTANG' && x.status !== 'LUNAS').reduce((a, b) => a + Number(b.sisa || 0), 0);
   const totalHutang = daftarHutangPiutang.filter(x => x.jenis === 'HUTANG' && x.status !== 'LUNAS').reduce((a, b) => a + Number(b.sisa || 0), 0);
   const topProduk = Object.values(rekapItem).sort((a, b) => b.qty - a.qty).slice(0, 5);
+
+  const batasExp = new Date();
+  batasExp.setDate(batasExp.getDate() + 30);
+  const batasExpStr = batasExp.toISOString().slice(0, 10);
+  const listExp = daftarProduk
+    .filter(p => p.exp && p.exp !== '-' && /^\d{4}-\d{2}-\d{2}/.test(p.exp) && p.exp <= batasExpStr && Number(p.stok || 0) > 0)
+    .sort((a, b) => a.exp.localeCompare(b.exp));
+
+  const tren7Hari = [];
+  let maxOmzet7 = 1;
+  for (let d = 6; d >= 0; d--) {
+    const dt = new Date(hr + 'T00:00:00');
+    dt.setDate(dt.getDate() - d);
+    const tglStr = dt.toISOString().slice(0, 10);
+    const omzTgl = riwayatTransaksi
+      .filter(r => String(r.waktu || '').startsWith(tglStr))
+      .reduce((a, b) => a + Number(b.total || 0), 0);
+    if (omzTgl > maxOmzet7) maxOmzet7 = omzTgl;
+    tren7Hari.push({ label: tglStr.slice(5), tglStr, omzet: omzTgl });
+  }
+
   const cardStyle = 'background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px;';
 
   tampilkanModalHTML(`
-    <div style="background:#1e293b; border:2px solid #475569; border-radius:18px; width:95%; max-width:860px; max-height:90vh; display:flex; flex-direction:column; padding:18px; gap:14px; color:#f8fafc; overflow-y:auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
+    <div style="background:#1e293b; border:2px solid #475569; border-radius:18px; width:95%; max-width:900px; max-height:90vh; display:flex; flex-direction:column; padding:18px; gap:14px; color:#f8fafc; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px; gap:8px; flex-wrap:wrap;">
         <div>
           <div style="font-size:18px; font-weight:800; color:#c4b5fd;">📊 Dashboard Analisis Owner</div>
-          <div style="font-size:11px; color:#94a3b8;">Ringkasan Performa Toko • Tanggal: ${hr}</div>
+          <div style="font-size:11px; color:#94a3b8;">Ringkasan Performa Toko • Tanggal: <b>${hr}</b></div>
         </div>
-        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕ Tutup</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="date" value="${hr}" onchange="tampilkanIsiDashboardOwner(this.value)"
+            style="background:#0f172a; border:1px solid #8b5cf6; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:bold; color:#ffffff; outline:none;" />
+          <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕ Tutup</button>
+        </div>
       </div>
+
       <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
-        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Omzet Hari Ini (${trxHari.length} Nota)</div><div style="font-size:17px; font-weight:800; color:#34d399; margin-top:4px;">${fmtRp(omzet)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tunai: ${fmtRp(omzetTunai)} | QRIS: ${fmtRp(omzetQris)}</div></div>
+        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Omzet Tanggal Ini (${trxHari.length} Nota)</div><div style="font-size:17px; font-weight:800; color:#34d399; margin-top:4px;">${fmtRp(omzet)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tunai: ${fmtRp(omzetTunai)} | QRIS: ${fmtRp(omzetQris)}</div></div>
         <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Estimasi Laba Bersih</div><div style="font-size:17px; font-weight:800; color:${labaBersihEst >= 0 ? '#38bdf8' : '#f87171'}; margin-top:4px;">${fmtRp(labaBersihEst)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Kotor: ${fmtRp(labaKotor)} | Biaya: -${fmtRp(expHari)}</div></div>
-        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Nilai Aset Stok Gudang</div><div style="font-size:17px; font-weight:800; color:#818cf8; margin-top:4px;">${fmtRp(asetStok)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Total ${daftarProduk.length} jenis produk</div></div>
-        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Piutang Pelanggan</div><div style="font-size:17px; font-weight:800; color:#fbbf24; margin-top:4px;">${fmtRp(totalPiutang)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tagihan tempo belum lunas</div></div>
-        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Hutang Supplier</div><div style="font-size:17px; font-weight:800; color:#fb7185; margin-top:4px;">${fmtRp(totalHutang)}</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Kewajiban kulakan tempo</div></div>
+        <div onclick="bukaRincianAsetStok()" style="${cardStyle} cursor:pointer; border-color:#818cf8;" title="Klik untuk cek rincian modal produk"><div style="font-size:11px; color:#94a3b8;">Nilai Aset Stok Gudang 🔍</div><div style="font-size:17px; font-weight:800; color:#818cf8; margin-top:4px;">${fmtRp(asetStok)}</div><div style="font-size:10px; color:#fbbf24; margin-top:4px;">${daftarProduk.length} produk (${jmlModalKosong} modal Rp 0)</div></div>
+        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Piutang Pelanggan</div><div style="font-size:17px; font-weight:800; color:#fbbf24; margin-top:4px;">${fmtRp(totalPiutang)}</div><div style="font-size:10px; color:#34d399; margin-top:4px;">Masuk tgl ini: +${fmtRp(piutangMasukHari)}</div></div>
+        <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Hutang Supplier</div><div style="font-size:17px; font-weight:800; color:#fb7185; margin-top:4px;">${fmtRp(totalHutang)}</div><div style="font-size:10px; color:#fda4af; margin-top:4px;">Dibayar tgl ini: -${fmtRp(hutangKeluarHari)}</div></div>
         <div style="${cardStyle}"><div style="font-size:11px; color:#94a3b8;">Status Cloud Sheets</div><div style="font-size:17px; font-weight:800; color:#2dd4bf; margin-top:4px;">${antreanCloud.length} Antrean</div><div style="font-size:10px; color:#cbd5e1; margin-top:4px;">${antreanCloud.length === 0 ? 'Semua data tersinkron' : 'Siap di-upload'}</div></div>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+
+      <div style="${cardStyle}">
+        <div style="font-size:12px; font-weight:700; color:#a5b4fc; margin-bottom:10px;">📈 Grafik Tren Omzet 7 Hari Terakhir (s.d. ${hr})</div>
+        <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; align-items:end; height:95px; padding-top:10px;">
+          ${tren7Hari.map(t => {
+            const pct = Math.max(6, Math.round((t.omzet / maxOmzet7) * 100));
+            const aktif = t.tglStr === hr;
+            return `
+              <div onclick="tampilkanIsiDashboardOwner('${t.tglStr}')" style="display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; height:100%; justify-content:flex-end;">
+                <div style="font-size:9px; color:#94a3b8;">${t.omzet > 0 ? Math.round(t.omzet / 1000) + 'rb' : '0'}</div>
+                <div style="width:100%; max-width:34px; height:${pct}%; background:${aktif ? '#34d399' : '#4f46e5'}; border-radius:6px 6px 2px 2px; transition:0.2s;"></div>
+                <div style="font-size:10px; font-weight:${aktif ? '800' : '500'}; color:${aktif ? '#34d399' : '#cbd5e1'};">${t.label}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px;">
         <div style="${cardStyle}">
-          <div style="font-size:12px; font-weight:700; color:#34d399; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">🏆 Top 5 Produk Terlaris Hari Ini</div>
-          <div style="display:flex; flex-direction:column; gap:6px;">
-            ${topProduk.length === 0 ? '<div style="font-size:12px; color:#64748b; text-align:center; padding:16px 0;">Belum ada transaksi hari ini.</div>' : topProduk.map((p, idx) => `<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; background:#1e293b; padding:6px 10px; border-radius:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:8px;"><b style="color:#fbbf24;">#${idx + 1}</b> ${escHtml(p.nama)}</span><span style="font-weight:700; color:#6ee7b7; flex-shrink:0;">${p.qty}x (${fmtRp(p.total)})</span></div>`).join('')}
+          <div style="font-size:12px; font-weight:700; color:#34d399; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">🏆 Top 5 Terlaris</div>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:160px; overflow-y:auto;">
+            ${topProduk.length === 0 ? '<div style="font-size:11px; color:#64748b; text-align:center; padding:16px 0;">Belum ada transaksi.</div>' : topProduk.map((p, idx) => `<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; background:#1e293b; padding:6px 8px; border-radius:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:6px;"><b style="color:#fbbf24;">#${idx + 1}</b> ${escHtml(p.nama)}</span><span style="font-weight:700; color:#6ee7b7; flex-shrink:0;">${p.qty}x</span></div>`).join('')}
           </div>
         </div>
+
         <div style="${cardStyle}">
-          <div style="font-size:12px; font-weight:700; color:#fb7185; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">⚠️ Stok Menipis (${listTipis.length} Item ≤ 5)</div>
-          <div style="max-height:170px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
-            ${listTipis.length === 0 ? '<div style="font-size:12px; color:#64748b; text-align:center; padding:16px 0;">Semua stok produk aman.</div>' : listTipis.map(b => `<div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; background:#1e293b; padding:6px 10px; border-radius:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:8px;">${escHtml(b.nama)}</span><span style="font-weight:700; color:#fda4af; flex-shrink:0;">Sisa: ${b.stok} ${escHtml(b.satuan)}</span></div>`).join('')}
+          <div style="font-size:12px; font-weight:700; color:#fb7185; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">⚠️ Stok Menipis (${listTipis.length})</div>
+          <div style="max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+            ${listTipis.length === 0 ? '<div style="font-size:11px; color:#64748b; text-align:center; padding:16px 0;">Semua stok aman.</div>' : listTipis.map(b => `<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; background:#1e293b; padding:6px 8px; border-radius:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:6px;">${escHtml(b.nama)}</span><span style="font-weight:700; color:#fda4af; flex-shrink:0;">${b.stok} ${escHtml(b.satuan)}</span></div>`).join('')}
+          </div>
+        </div>
+
+        <div style="${cardStyle}">
+          <div style="font-size:12px; font-weight:700; color:#fbbf24; border-bottom:1px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">⏰ Expired ≤ 30 Hari (${listExp.length})</div>
+          <div style="max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+            ${listExp.length === 0 ? '<div style="font-size:11px; color:#64748b; text-align:center; padding:16px 0;">Tidak ada mendekati expired.</div>' : listExp.map(p => `<div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; background:#1e293b; padding:6px 8px; border-radius:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:6px;">${escHtml(p.nama)}</span><span style="font-weight:700; color:#fcd34d; flex-shrink:0;">${escHtml(p.exp)}</span></div>`).join('')}
           </div>
         </div>
       </div>
     </div>
   `);
 }
+
+function bukaRincianAsetStok() {
+  const listAset = daftarProduk
+    .map(p => ({
+      nama: p.nama,
+      stok: Number(p.stok || 0),
+      beli: Number(p.beli || 0),
+      nilai: Math.round(Number(p.beli || 0) * Math.max(0, Number(p.stok || 0)))
+    }))
+    .sort((a, b) => b.nilai - a.nilai);
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #818cf8; border-radius:16px; width:95%; max-width:680px; max-height:85vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
+        <div>
+          <h3 style="font-size:16px; font-weight:800; color:#a5b4fc;">📦 Rincian Nilai Aset Stok & Audit Modal</h3>
+          <div style="font-size:11px; color:#fbbf24;">Urutan dari nilai modal terbesar hingga item yang modalnya masih Rp 0.</div>
+        </div>
+        <button onclick="tampilkanIsiDashboardOwner()" style="background:#475569; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">← Kembali</button>
+      </div>
+      <div style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+        ${listAset.map(it => `
+          <div style="background:#0f172a; border:1px solid ${it.beli <= 0 ? '#f59e0b' : '#334155'}; border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+            <div style="min-width:0; flex:1; padding-right:8px;">
+              <div style="font-weight:700; color:white; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(it.nama)}</div>
+              <div style="font-size:11px; color:${it.beli <= 0 ? '#fbbf24' : '#94a3b8'};">Stok: <b>${it.stok}</b> × Modal <b>${fmtRp(it.beli)}</b></div>
+            </div>
+            <div style="font-weight:800; color:#818cf8; flex-shrink:0;">${fmtRp(it.nilai)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `);
+}
+
 function bukaModalStokOpname() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #0891b2; border-radius:16px; width:92%; max-width:360px; padding:18px; color:#f8fafc;">
@@ -968,27 +1206,32 @@ function simpanReturJual() {
   const ket = document.getElementById('rjPelanggan').value.trim() || 'Pelanggan Umum';
   const met = document.getElementById('rjMetode').value;
   if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur!'); return; }
+
   const waktu = waktuSekarang(), noBukti = 'RJ-' + waktu.replace(/[-: ]/g, '').slice(4), hpp = Math.round(p.beli * qty);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   p.stok = Number((p.stok + qty).toFixed(2));
-  catatKartuStok(p.barcode, p.nama, 'RETUR JUAL', qty, p.stok, `Retur Jual ${noBukti} (${ket})`);
+  catatKartuStok(p.barcode, p.nama, 'RETUR JUAL', qty, p.stok, `Retur Jual ${noBukti} (${ket}) [${namaKasir}]`);
+
   const krAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['1-103', 'Piutang Usaha']);
   antreanCloud.push({
     tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
     harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
-    stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+    stok: p.stok, delta_stok: Number(qty), kategori: p.kategori, tgl_expired: p.exp
   });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket})`, kode_akun: '4-102', nama_akun: 'Retur Penjualan', debit: nom, kredit: 0 });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket})`, kode_akun: krAkun[0], nama_akun: krAkun[1], debit: 0, kredit: nom });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket}) [${namaKasir}]`, kode_akun: '4-102', nama_akun: 'Retur Penjualan', debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket}) [${namaKasir}]`, kode_akun: krAkun[0], nama_akun: krAkun[1], debit: 0, kredit: nom });
   if (hpp > 0) {
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama}`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: hpp, kredit: 0 });
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama}`, kode_akun: '5-101', nama_akun: 'Harga Pokok Penjualan', debit: 0, kredit: hpp });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama} [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: hpp, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama} [${namaKasir}]`, kode_akun: '5-101', nama_akun: 'Harga Pokok Penjualan', debit: 0, kredit: hpp });
   }
+
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
-  updateBadgeAntrean();
+  if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+  else updateBadgeAntrean();
   renderProduk();
   tutupModal();
-  tampilToast(`✅ Retur Jual ${p.nama} (+${qty}) tersimpan!`);
-  uploadAntreanCloud();
+  tampilToast(`✅ Retur Jual ${p.nama} (+${qty}) tersimpan (${namaKasir})!`);
+  uploadAntreanCloud(false);
 }
 
 function bukaModalReturBeli() {
@@ -1030,24 +1273,30 @@ function simpanReturBeli() {
   const sup = document.getElementById('rbSupplier').value.trim() || 'Supplier Umum';
   const met = document.getElementById('rbMetode').value;
   if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur beli!'); return; }
+
   const waktu = waktuSekarang(), noBukti = 'RB-' + waktu.replace(/[-: ]/g, '').slice(4);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   p.stok = Math.max(0, Number((p.stok - qty).toFixed(2)));
-  catatKartuStok(p.barcode, p.nama, 'RETUR BELI', -qty, p.stok, `Retur Beli ${noBukti} (${sup})`);
+  catatKartuStok(p.barcode, p.nama, 'RETUR BELI', -qty, p.stok, `Retur Beli ${noBukti} (${sup}) [${namaKasir}]`);
+
   const dbAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['2-101', 'Hutang Usaha']);
   antreanCloud.push({
     tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
     harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
-    stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+    stok: p.stok, delta_stok: -Number(qty), kategori: p.kategori, tgl_expired: p.exp
   });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup})`, kode_akun: dbAkun[0], nama_akun: dbAkun[1], debit: nom, kredit: 0 });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup})`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: nom });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup}) [${namaKasir}]`, kode_akun: dbAkun[0], nama_akun: dbAkun[1], debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup}) [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: nom });
+
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
-  updateBadgeAntrean();
+  if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+  else updateBadgeAntrean();
   renderProduk();
   tutupModal();
-  tampilToast(`✅ Retur Beli ${p.nama} (-${qty}) tersimpan!`);
-  uploadAntreanCloud();
+  tampilToast(`✅ Retur Beli ${p.nama} (-${qty}) tersimpan (${namaKasir})!`);
+  uploadAntreanCloud(false);
 }
+
 function bukaModalKartuStok() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:18px; width:95%; max-width:820px; max-height:88vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
@@ -1114,4 +1363,487 @@ function renderTabelKartuStok() {
       </div>
     `;
   }).join('');
+}
+// === FITUR KIRIM STRUK & TAGIHAN TEMPO VIA WHATSAPP ===
+function formatNomorWA(rawNo) {
+  let no = String(rawNo || '').replace(/[^0-9]/g, '');
+  if (!no) return '';
+  if (no.startsWith('0')) no = '62' + no.slice(1);
+  if (!no.startsWith('62')) no = '62' + no;
+  return no;
+}
+
+function kirimNotaKeWA(idxTampil) {
+  const r = (window.__riwayatTampil || [])[idxTampil];
+  if (!r) return;
+
+  // Cari otomatis nomor WA jika pelanggan terdaftar sebagai Member
+  const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(r.member || '').toLowerCase());
+  const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
+
+  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+  const daftarItem = (r.items && r.items.length > 0)
+    ? r.items.map(it => `• ${it.nama} (${it.qty}x ${rp(it.hargaSatuan)}) = *${rp(it.subtotal)}*`).join('\n')
+    : `• ${r.rincianTeks || '-'}`;
+
+  const pesan =
+    `*${namaToko.toUpperCase()}*\n` +
+    `--------------------------------\n` +
+    `No Nota : ${r.idTrx}\n` +
+    `Tanggal : ${r.waktu}\n` +
+    `Kasir   : ${r.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')}\n` +
+    `Pelanggan: ${r.member}\n` +
+    `Metode  : ${r.metode}\n` +
+    `--------------------------------\n` +
+    `${daftarItem}\n` +
+    `--------------------------------\n` +
+    `*TOTAL  : ${rp(r.total)}*\n` +
+    `Bayar   : ${rp(r.bayar || r.total)}\n` +
+    `Kembali : ${rp(r.kembalian || 0)}\n` +
+    (r.poin > 0 ? `Poin Didapat: +${r.poin} Poin\n` : '') +
+    `--------------------------------\n` +
+    `Terima kasih telah berbelanja! 🙏`;
+
+  bukaDialogKirimWA(noDefault, pesan, 'Kirim Struk Digital ke WhatsApp');
+}
+
+function kirimTagihanHPKeWA(idxHP) {
+  const hp = daftarHutangPiutang[idxHP];
+  if (!hp) return;
+
+  const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(hp.nama_pihak || '').toLowerCase());
+  const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
+  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+  const tglHariIni = waktuSekarang().slice(0, 10).split('-').reverse().join('/');
+
+  const pesan =
+    `*PENGINGAT TAGIHAN ${hp.jenis}*\n` +
+    `*${namaToko.toUpperCase()}*\n` +
+    `--------------------------------\n` +
+    `Halo Kak *${hp.nama_pihak}*,\n` +
+    `Berikut kami informasikan rincian tagihan ${hp.jenis.toLowerCase()} Anda per tanggal ${tglHariIni}:\n\n` +
+    `• Total Nota : ${rp(hp.total)}\n` +
+    `• Sudah Bayar : ${rp(hp.dibayar || 0)}\n` +
+    `• *Sisa Tagihan : ${rp(hp.sisa)}*\n` +
+    `• Jatuh Tempo : ${hp.jatuh_tempo || '-'}\n` +
+    `--------------------------------\n` +
+    `Mohon konfirmasinya apabila sudah melakukan pembayaran/transfer.\n` +
+    `Terima kasih atas kerja samanya! 🙏`;
+
+  bukaDialogKirimWA(noDefault, pesan, 'Kirim Pengingat Tagihan ke WhatsApp');
+}
+function bukaDialogKirimWA(noDefault, pesanTeks, judulDialog) {
+  window.__pesanWAAktif = pesanTeks;
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #22c55e; border-radius:16px; width:92%; max-width:420px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:15px; font-weight:800; color:#4ade80;">📲 ${escHtml(judulDialog)}</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <div>
+        <label style="font-size:12px; color:#cbd5e1;">Nomor WhatsApp Tujuan (misal: 08123456789):</label>
+        <input id="inpTujuanWA" type="tel" value="${escHtml(noDefault)}" placeholder="08xxxxxxxxxx"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:15px; font-weight:bold; color:#ffffff; margin-top:4px; outline:none;" />
+      </div>
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:10px; max-height:160px; overflow-y:auto;">
+        <pre style="font-family:sans-serif; font-size:11px; color:#cbd5e1; white-space:pre-wrap; margin:0;">${escHtml(pesanTeks)}</pre>
+      </div>
+      <button onclick="eksekusiBukaWA()" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:12px; font-weight:800; font-size:14px; cursor:pointer;">
+        🚀 BUKA WHATSAPP & KIRIM
+      </button>
+    </div>
+  `);
+}
+
+function eksekusiBukaWA() {
+  const raw = document.getElementById('inpTujuanWA')?.value || '';
+  const noWA = formatNomorWA(raw);
+  if (noWA.length < 10) {
+    tampilToast('Masukkan nomor WhatsApp yang valid!');
+    return;
+  }
+  const url = 'https://api.whatsapp.com/send?phone=' + noWA + '&text=' + encodeURIComponent(window.__pesanWAAktif || '');
+  window.location.href = url;
+  tutupModal();
+}
+// === MODAL SUKSES TRANSAKSI & TOMBOL CEPAT KIRIM STRUK WA ===
+function tampilkanModalTransaksiSukses(struk) {
+  if (!struk) return;
+  window.__strukBaruSelesai = struk;
+  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #10b981; border-radius:18px; width:92%; max-width:400px; padding:20px; display:flex; flex-direction:column; gap:14px; color:#f8fafc; text-align:center;">
+      <div style="font-size:38px; line-height:1;">✅</div>
+      <div>
+        <h3 style="font-size:18px; font-weight:800; color:#34d399;">Transaksi Berhasil!</h3>
+        <div style="font-size:12px; color:#94a3b8; margin-top:2px;">${escHtml(struk.idTrx)} • ${escHtml(struk.member)}</div>
+      </div>
+
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; font-size:13px; display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; justify-content:space-between;"><span style="color:#94a3b8;">Total Belanja:</span><b>${rp(struk.total)}</b></div>
+        <div style="display:flex; justify-content:space-between;"><span style="color:#94a3b8;">Metode (${escHtml(struk.metode)}):</span><b>${rp(struk.bayar)}</b></div>
+        <div style="display:flex; justify-content:space-between; border-top:1px solid #1e293b; padding-top:6px; font-size:15px;">
+          <span style="color:#cbd5e1;">Kembalian:</span><b style="color:#fbbf24;">${rp(struk.kembalian)}</b>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button onclick="kirimStrukLangsungKeWA()" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer;">
+          📲 Kirim Struk WA
+        </button>
+        <button onclick="cetakStrukThermal(window.__strukBaruSelesai)" style="background:#7c3aed; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer;">
+          🖨️ Cetak Ulang
+        </button>
+      </div>
+
+      <button onclick="tutupModal()" style="background:#334155; color:#f8fafc; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:13px; cursor:pointer;">
+        ➕ Transaksi Baru (Tutup)
+      </button>
+    </div>
+  `);
+}
+
+function kirimStrukLangsungKeWA() {
+  const r = window.__strukBaruSelesai;
+  if (!r) return;
+
+  const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(r.member || '').toLowerCase());
+  const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
+  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+
+  const daftarItem = (r.items || [])
+    .map(it => `• ${it.nama} (${it.qty}x ${rp(it.hargaSatuan)}) = *${rp(it.subtotal)}*`)
+    .join('\n');
+
+  const pesan =
+    `*${namaToko.toUpperCase()}*\n` +
+    `--------------------------------\n` +
+    `No Nota  : ${r.idTrx}\n` +
+    `Tanggal  : ${r.waktu}\n` +
+    `Kasir    : ${r.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')}\n` +
+    `Pelanggan: ${r.member}\n` +
+    `Metode   : ${r.metode}\n` +
+    `--------------------------------\n` +
+    `${daftarItem}\n` +
+    `--------------------------------\n` +
+    `*TOTAL   : ${rp(r.total)}*\n` +
+    `Bayar    : ${rp(r.bayar || r.total)}\n` +
+    `Kembali  : ${rp(r.kembalian || 0)}\n` +
+    (r.poin > 0 ? `Poin Didapat: +${r.poin} Poin\n` : '') +
+    `--------------------------------\n` +
+    `Terima kasih telah berbelanja! 🙏`;
+
+  bukaDialogKirimWA(noDefault, pesan, 'Kirim Struk Digital ke WhatsApp');
+}
+// === KONTROL KEAMANAN & PEMUTUS AKSES SALES LAPANGAN ===
+function bukaModalAksesSales() {
+  const listAkses = JSON.parse(localStorage.getItem('pos_akses_sales') || '[]');
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:480px; max-height:82dvh; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:11px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:15px; font-weight:800; color:#fcd34d;">🔐 Kontrol Akses & Lokasi Sales</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+
+      <!-- Tombol Pantau GPS Realtime & Riwayat Kunjungan Sales -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button type="button" onclick="bukaModalPantauSales()" style="background:#0284c7; color:white; border:none; border-radius:10px; padding:10px 8px; font-weight:800; font-size:11.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+          <span>📡</span> <span>Pantau GPS Realtime</span>
+        </button>
+        <button type="button" onclick="bukaModalKunjunganSales()" style="background:#0d9488; color:white; border:none; border-radius:10px; padding:10px 8px; font-weight:800; font-size:11.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+          <span>📋</span> <span>Riwayat Kunjungan</span>
+        </button>
+      </div>
+
+      <div style="font-size:11px; color:#94a3b8; border-top:1px solid #334155; padding-top:8px;">
+        Ubah PIN atau pilih <b>NONAKTIF</b> untuk langsung memutus akses HP sales/pegawai yang keluar atau hilang:
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input id="inpNamaSalesKelola" placeholder="Nama Sales (misal: Sales 1)" style="background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px; font-size:12px; color:white;" />
+        <input id="inpPinSalesKelola" placeholder="PIN (misal: 4589)" style="background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px; font-size:12px; color:#fbbf24; font-weight:bold;" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <select id="selStatusSalesKelola" style="flex:1; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px; font-size:12px; color:white;">
+          <option value="AKTIF">✅ AKTIF (Izinkan Akses)</option>
+          <option value="NONAKTIF">🚫 NONAKTIF (Putus Akses HP)</option>
+        </select>
+        <button onclick="simpanAksesSalesCloud()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 14px; font-weight:800; font-size:12px; cursor:pointer;">Simpan</button>
+      </div>
+      <div style="max-height:170px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:8px;">
+        ${listAkses.length === 0 ? '<div style="font-size:11px; color:#64748b; text-align:center;">Belum ada daftar PIN sales tersimpan lokal.</div>' :
+          listAkses.map(s => `
+            <div onclick="document.getElementById('inpNamaSalesKelola').value='${escHtml(s.nama)}'; document.getElementById('inpPinSalesKelola').value='${escHtml(s.pin)}'; document.getElementById('selStatusSalesKelola').value='${escHtml(s.status)}';"
+              style="background:#0f172a; border:1px solid ${s.status === 'AKTIF' ? '#059669' : '#dc2626'}; border-radius:8px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; font-size:12px; cursor:pointer;">
+              <span><b>${escHtml(s.nama)}</b> • PIN: <b style="color:#fbbf24;">${escHtml(s.pin)}</b></span>
+              <span style="font-weight:800; color:${s.status === 'AKTIF' ? '#34d399' : '#f87171'};">${escHtml(s.status)}</span>
+            </div>
+          `).join('')}
+      </div>
+    </div>
+  `);
+}
+
+
+function simpanAksesSalesCloud() {
+  const nama = document.getElementById('inpNamaSalesKelola').value.trim();
+  const pin = document.getElementById('inpPinSalesKelola').value.trim();
+  const status = document.getElementById('selStatusSalesKelola').value;
+  if (!nama || !pin) { tampilToast('Isi Nama Sales dan PIN!'); return; }
+
+  let list = JSON.parse(localStorage.getItem('pos_akses_sales') || '[]');
+  const idx = list.findIndex(x => x.nama.toLowerCase() === nama.toLowerCase());
+  if (idx >= 0) list[idx] = { nama, pin, status };
+  else list.push({ nama, pin, status });
+  localStorage.setItem('pos_akses_sales', JSON.stringify(list));
+
+  antreanCloud.push({ tabel: 'Akses_Sales', nama_sales: nama, pin_aktif: pin, status });
+  if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+  uploadAntreanCloud(false);
+  tampilToast(`✅ Akses ${nama} (${status}) diperbarui!`);
+  bukaModalAksesSales();
+}
+// === PANTAU POSISI REALTIME SALES LAPANGAN DI APLIKASI PUSAT ===
+async function bukaModalPantauSales() {
+  if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #0284c7; border-radius:18px; width:95%; max-width:500px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:16px; font-weight:800; color:#38bdf8;">📡 Pantau Lokasi Sales Realtime</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <div id="boxListTrackingSales" style="max-height:60vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        <div style="text-align:center; color:#94a3b8; font-size:12px; padding:20px 0;">⏳ Mengambil posisi terbaru tim sales...</div>
+      </div>
+      <button onclick="bukaModalPantauSales()" style="background:#0284c7; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:12px; cursor:pointer;">🔄 Segarkan Posisi</button>
+    </div>
+  `);
+
+  try {
+    const txt = await httpGetText(`${cloudURL}?tabel=Tracking_Sales`);
+    const baris = txt.trim().split(/\r?\n/).filter(l => l.split(';').length >= 3);
+    const box = document.getElementById('boxListTrackingSales');
+    if (!box) return;
+
+
+    if (baris.length === 0) {
+      box.innerHTML = '<div style="text-align:center; color:#94a3b8; font-size:12px; padding:20px 0;">Belum ada data lokasi sales aktif.</div>';
+      return;
+    }
+
+    const hostMaps = 'maps.' + 'google.com';
+    box.innerHTML = baris.map(b => {
+      const c = b.split(';');
+      const nama = (c[0] || '-').trim();
+      const waktu = (c[1] || '-').trim();
+      const gps = (c[2] || '-').trim();
+      const validGps = gps.includes(',');
+      const linkPeta = validGps ? `https://${hostMaps}/?q=${encodeURIComponent(gps)}` : '#';
+      return `
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-weight:800; font-size:14px; color:#fbbf24;">🚚 ${escHtml(nama)}</div>
+            <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Update Terakhir: <b style="color:#e2e8f0;">${escHtml(waktu)}</b></div>
+            <div style="font-size:11px; color:#34d399; margin-top:1px;">Koordinat: ${escHtml(gps)}</div>
+          </div>
+          ${validGps
+            ? `<a href="${linkPeta}" target="_blank" style="background:#059669; color:white; padding:8px 12px; border-radius:10px; font-weight:800; font-size:12px; text-decoration:none; flex-shrink:0;">📍 Buka Peta</a>`
+            : `<span style="font-size:11px; color:#64748b;">GPS Off</span>`
+          }
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    const box = document.getElementById('boxListTrackingSales');
+    if (box) box.innerHTML = '<div style="text-align:center; color:#fb7185; font-size:12px; padding:20px 0;">⚠️ Gagal memuat data lokasi dari server.</div>';
+  }
+}
+// === TERIMA SETORAN TITIP BAYAR PIUTANG DARI SALES DI APLIKASI UTAMA ===
+async function bukaModalSetoranSales() {
+  if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #10b981; border-radius:18px; width:95%; max-width:560px; max-height:82dvh; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; flex-shrink:0;">
+        <h3 style="font-size:16px; font-weight:800; color:#34d399;">💵 Setoran Titip Bayar Sales</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <div id="boxListSetoranSales" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        <div style="text-align:center; color:#94a3b8; font-size:12px; padding:20px 0;">⏳ Memuat daftar titip bayar sales...</div>
+      </div>
+      <button onclick="bukaModalSetoranSales()" style="background:#0284c7; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:12px; cursor:pointer; flex-shrink:0;">🔄 Muat Ulang Daftar</button>
+    </div>
+  `);
+
+  try {
+    const txt = await httpGetText(`${cloudURL}?tabel=Titip_Bayar_Sales`);
+    const baris = txt.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8);
+    const box = document.getElementById('boxListSetoranSales');
+    if (!box) return;
+
+    const list = baris.map(b => {
+      const c = b.split(';');
+      return {
+        id: (c[0] || '').trim(),
+        waktu: (c[1] || '').trim(),
+        sales: (c[2] || '').trim(),
+        pelanggan: (c[3] || '').trim(),
+        nominal: Number(c[4] || 0),
+        metode: (c[5] || 'TUNAI').trim(),
+        catatan: (c[6] || '-').trim(),
+        status: (c[7] || '').trim()
+      };
+    }).filter(x => x.status.startsWith('BELUM')).reverse();
+
+    if (list.length === 0) {
+      box.innerHTML = '<div style="text-align:center; color:#34d399; font-size:12px; padding:24px 0;">✅ Semua titipan pembayaran dari sales sudah disetor ke kasir.</div>';
+      return;
+    }
+
+    const totalBelumSetor = list.reduce((a, b) => a + b.nominal, 0);
+    box.innerHTML = `
+      <div style="background:#0f172a; border:1px solid #f59e0b; border-radius:10px; padding:10px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+        <span style="color:#cbd5e1;">Total Belum Disetor (${list.length} bukti):</span>
+        <b style="color:#fbbf24; font-size:14px;">${fmtRp(totalBelumSetor)}</b>
+      </div>
+    ` + list.map(x => `
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div style="min-w-0; flex:1;">
+          <div style="font-size:11px; color:#38bdf8;">${escHtml(x.id)} • ${escHtml(x.waktu)}</div>
+          <div style="font-weight:800; font-size:13.5px; color:#ffffff;">🏪 ${escHtml(x.pelanggan)}</div>
+          <div style="font-size:11.5px; color:#cbd5e1;">Sales: <b>${escHtml(x.sales)}</b> • Via: <b style="color:#fbbf24;">${escHtml(x.metode)}</b></div>
+          <div style="font-size:13px; font-weight:800; color:#34d399; margin-top:2px;">${fmtRp(x.nominal)}</div>
+        </div>
+        <button onclick="konfirmasiTerimaSetoranSales('${escHtml(x.id)}', '${escHtml(x.sales)}', '${escHtml(x.pelanggan)}', ${x.nominal}, '${escHtml(x.metode)}')"
+          style="background:#059669; color:white; border:none; border-radius:9px; padding:9px 12px; font-weight:800; font-size:11.5px; cursor:pointer; flex-shrink:0;">
+          ✅ Terima Setoran
+        </button>
+      </div>
+    `).join('');
+  } catch (e) {
+    const box = document.getElementById('boxListSetoranSales');
+    if (box) box.innerHTML = '<div style="text-align:center; color:#fb7185; font-size:12px; padding:20px 0;">⚠️ Gagal memuat daftar setoran sales.</div>';
+  }
+}
+
+function konfirmasiTerimaSetoranSales(idBukti, sales, pelanggan, nominal, metode) {
+  const waktu = waktuSekarang();
+  const isOrderBaru = String(metode || '').toUpperCase().includes('ORDER BARU');
+
+  // Hanya potong piutang & tambah jurnal jika berasal dari pelunasan piutang lama (bukan tunai order baru)
+  if (!isOrderBaru) {
+    let sisaUang = Number(nominal || 0);
+
+    // 1. Potong / lunasi nota piutang aktif di memori lokal (FIFO dari nota terlama)
+    if (typeof daftarHutangPiutang !== 'undefined' && Array.isArray(daftarHutangPiutang)) {
+      daftarHutangPiutang.forEach(hp => {
+        if (sisaUang <= 0) return;
+        if (hp.jenis === 'PIUTANG' && hp.status !== 'LUNAS' &&
+            String(hp.pihak || '').trim().toLowerCase() === String(pelanggan).trim().toLowerCase()) {
+          const sisaNota = Number(hp.sisa || 0);
+          if (sisaNota > 0) {
+            const bayarNota = Math.min(sisaUang, sisaNota);
+            hp.dibayar = Number(hp.dibayar || 0) + bayarNota;
+            hp.sisa = Math.max(0, sisaNota - bayarNota);
+            hp.status = hp.sisa <= 0 ? 'LUNAS' : 'BELUM LUNAS';
+            sisaUang -= bayarNota;
+          }
+        }
+      });
+      localStorage.setItem('pos_hutang_piutang', JSON.stringify(daftarHutangPiutang));
+    }
+
+    // 2. Kurangi juga sisa piutang di memori lokal daftarMember agar langsung sinkron
+    if (typeof daftarMember !== 'undefined' && Array.isArray(daftarMember)) {
+      const mbrLokal = daftarMember.find(m => String(m.nama || '').trim().toLowerCase() === String(pelanggan).trim().toLowerCase());
+      if (mbrLokal) {
+        mbrLokal.sisaPiutang = Math.max(0, Number(mbrLokal.sisaPiutang || 0) - Number(nominal || 0));
+        localStorage.setItem('pos_member', JSON.stringify(daftarMember));
+      }
+    }
+
+    // 3. Catat masuk ke Jurnal Kas
+    antreanCloud.push({
+      tabel: 'Jurnal',
+      waktu,
+      keterangan: `Setoran Piutang ${pelanggan} via Sales ${sales} (${idBukti})`,
+      akun: String(metode).includes('TUNAI') ? 'Kas Laci' : 'Bank / QRIS',
+      debit: nominal,
+      kredit: 0
+    });
+  }
+
+  // 4. Tandai bukti setoran sales SUDAH DISETOR di Google Sheets
+  antreanCloud.push({
+    tabel: 'TerimaSetoranSales',
+    id_bukti: idBukti,
+    pelanggan: isOrderBaru ? '' : pelanggan,
+    nominal: isOrderBaru ? 0 : nominal,
+    waktu_setor: waktu
+  });
+
+  if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+  uploadAntreanCloud(false);
+  tampilToast(`✅ Setoran ${fmtRp(nominal)} dari ${sales} berhasil diterima!`);
+  setTimeout(() => bukaModalSetoranSales(), 800);
+}
+
+// === LIHAT LAPORAN CHECK-IN KUNJUNGAN SALES (TANPA ORDER) ===
+async function bukaModalKunjunganSales() {
+  if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #0d9488; border-radius:18px; width:95%; max-width:560px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:16px; font-weight:800; color:#5eead4;">📋 Laporan Check-In Kunjungan Sales</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <div id="boxListKunjunganSales" style="max-height:60vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        <div style="text-align:center; color:#94a3b8; font-size:12px; padding:20px 0;">⏳ Memuat riwayat check-in kunjungan...</div>
+      </div>
+      <button onclick="bukaModalKunjunganSales()" style="background:#0d9488; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:12px; cursor:pointer;">🔄 Segarkan Data Kunjungan</button>
+    </div>
+  `);
+
+  try {
+    const txt = await httpGetText(`${cloudURL}?tabel=Kunjungan_Sales`);
+    const baris = txt.trim().split(/\r?\n/).filter(l => l.split(';').length >= 4).reverse();
+    const box = document.getElementById('boxListKunjunganSales');
+    if (!box) return;
+
+
+    if (baris.length === 0) {
+      box.innerHTML = '<div style="text-align:center; color:#94a3b8; font-size:12px; padding:24px 0;">Belum ada laporan check-in kunjungan dari sales.</div>';
+      return;
+    }
+
+    const hostMaps = 'maps.' + 'google.com';
+    box.innerHTML = baris.slice(0, 50).map(b => {
+      const c = b.split(';');
+      const waktu = (c[0] || '-').trim();
+      const sales = (c[1] || '-').trim();
+      const toko = (c[2] || '-').trim();
+      const alasan = (c[3] || '-').trim();
+      const catatan = (c[4] || '-').trim();
+      const gps = (c[5] || '-').trim();
+      const validGps = gps.includes(',');
+      const linkPeta = validGps ? `https://${hostMaps}/?q=${encodeURIComponent(gps)}` : '#';
+
+      return `
+        <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div style="min-w-0; flex:1;">
+            <div style="font-size:11px; color:#38bdf8;">${escHtml(waktu)} • Sales: <b>${escHtml(sales)}</b></div>
+            <div style="font-weight:800; font-size:14px; color:#ffffff; margin-top:2px;">🏪 ${escHtml(toko)}</div>
+            <div style="font-size:12px; color:#fbbf24; font-weight:700; margin-top:2px;">Hasil: ${escHtml(alasan)}</div>
+            ${catatan && catatan !== '-' ? `<div style="font-size:11px; color:#cbd5e1; margin-top:1px;">Catatan: ${escHtml(catatan)}</div>` : ''}
+          </div>
+          ${validGps
+            ? `<a href="${linkPeta}" target="_blank" style="background:#0284c7; color:white; padding:8px 11px; border-radius:9px; font-weight:800; font-size:11.5px; text-decoration:none; flex-shrink:0;">📍 Peta</a>`
+            : `<span style="font-size:10px; color:#64748b;">Tanpa GPS</span>`
+          }
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    const box = document.getElementById('boxListKunjunganSales');
+    if (box) box.innerHTML = '<div style="text-align:center; color:#fb7185; font-size:12px; padding:20px 0;">⚠️ Gagal memuat laporan kunjungan.</div>';
+  }
 }

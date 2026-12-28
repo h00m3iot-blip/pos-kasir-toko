@@ -16,7 +16,16 @@ function renderKategori() {
 function renderProduk() {
   const q = document.getElementById('inpCari').value.toLowerCase().trim();
   const filtered = daftarProduk.filter(p => (kategoriAktif === 'SEMUA' || (p.kategori || 'Umum') === kategoriAktif) && (!q || p.nama.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q)));
-  document.getElementById('gridProduk').innerHTML = filtered.map(p => `
+
+  const grid = document.getElementById('gridProduk');
+  if (!grid) return;
+
+  // Sesuaikan jumlah kolom otomatis: 2 kolom di HP sempit, 3 di layar sedang, 4-5 di tablet/laptop
+  const lebarLayar = window.innerWidth;
+  const kol = lebarLayar < 640 ? 2 : (lebarLayar < 1024 ? 3 : (Number(sysCfg.kolomProduk) || 4));
+  grid.style.gridTemplateColumns = `repeat(${kol}, minmax(0, 1fr))`;
+
+  grid.innerHTML = filtered.map(p => `
     <div onclick="tambahKeKeranjang('${escHtml(p.barcode)}')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 hover:border-sky-500 rounded-xl p-3 flex flex-col justify-between cursor-pointer text-white transition">
       <div>
         <div class="flex justify-between items-center text-[11px] text-slate-400 mb-1">
@@ -32,6 +41,9 @@ function renderProduk() {
     </div>
   `).join('');
 }
+
+window.addEventListener('resize', renderProduk);
+
 
 function cekEnterBarcode(e) {
   if (e.key === 'Enter') {
@@ -404,4 +416,110 @@ async function bukaScannerKamera() {
     document.getElementById('lblStatusScan').textContent = 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser.';
   }
 }
+// === PENGATUR TATA LETAK OTOMATIS (SAFARI, CHROME, HP PORTRAIT & LANDSCAPE) ===
+function sesuaikanTataLetakLayar() {
+  const mainEl = document.querySelector('main');
+  const secEl = document.querySelector('main > section');
+  const asideEl = document.querySelector('main > aside');
+  const gridEl = document.getElementById('gridProduk');
+  const listKeranjangEl = document.getElementById('listKeranjang');
+  if (!mainEl || !secEl || !asideEl) return;
 
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  // Mode 1: Layar Sempit (HP Berdiri atau Jendela Browser Laptop Diperkecil <= 820px)
+  if (w <= 820 && h > 520) {
+    document.body.style.overflowY = 'auto';
+    document.body.style.height = 'auto';
+
+    mainEl.style.display = 'flex';
+    mainEl.style.flexDirection = 'column';
+    mainEl.style.overflow = 'visible';
+    mainEl.style.height = 'auto';
+
+    secEl.style.width = '100%';
+    secEl.style.minWidth = '0';
+    secEl.style.flex = 'none';
+    secEl.style.height = '46vh';
+    secEl.style.minHeight = '280px';
+    secEl.style.borderRight = 'none';
+    secEl.style.borderBottom = '2px solid #334155';
+
+    asideEl.style.width = '100%';
+    asideEl.style.maxWidth = '100%';
+    asideEl.style.flex = 'none';
+    asideEl.style.borderLeft = 'none';
+
+    if (listKeranjangEl) {
+      listKeranjangEl.style.maxHeight = '28vh';
+      listKeranjangEl.style.minHeight = '100px';
+    }
+    if (gridEl) {
+      gridEl.style.gridTemplateColumns = w < 480 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))';
+    }
+  }
+  // Mode 2: Layar Pendek Mendatar (HP Landscape, tinggi <= 520px)
+  else if (h <= 520) {
+    document.body.style.overflow = 'hidden';
+    document.body.style.height = '100dvh';
+
+    mainEl.style.display = 'flex';
+    mainEl.style.flexDirection = 'row';
+    mainEl.style.overflow = 'hidden';
+    mainEl.style.height = '';
+
+    secEl.style.width = '';
+    secEl.style.minWidth = '0';
+    secEl.style.flex = '1';
+    secEl.style.height = '';
+    secEl.style.borderRight = '1px solid #334155';
+    secEl.style.borderBottom = 'none';
+
+    asideEl.style.width = '290px';
+    asideEl.style.maxWidth = '45vw';
+    asideEl.style.flex = 'none';
+
+    if (listKeranjangEl) {
+      listKeranjangEl.style.maxHeight = '';
+      listKeranjangEl.style.minHeight = '';
+    }
+    if (gridEl) {
+      gridEl.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
+    }
+  }
+  // Mode 3: Layar Lebar Normal (Laptop / Tablet Besar > 820px)
+  else {
+    document.body.style.overflow = 'hidden';
+    document.body.style.height = '100dvh';
+
+    mainEl.style.display = 'flex';
+    mainEl.style.flexDirection = 'row';
+    mainEl.style.overflow = 'hidden';
+    mainEl.style.height = '';
+
+    secEl.style.width = '';
+    secEl.style.minWidth = '0';
+    secEl.style.flex = '1';
+    secEl.style.height = '';
+    secEl.style.borderRight = '1px solid #334155';
+    secEl.style.borderBottom = 'none';
+
+    asideEl.style.width = w >= 1024 ? '410px' : '360px';
+    asideEl.style.maxWidth = '';
+    asideEl.style.flex = 'none';
+
+    if (listKeranjangEl) {
+      listKeranjangEl.style.maxHeight = '';
+      listKeranjangEl.style.minHeight = '';
+    }
+    if (gridEl) {
+      const kol = Number(sysCfg.kolomProduk) || 4;
+      gridEl.style.gridTemplateColumns = `repeat(${kol}, minmax(0, 1fr))`;
+    }
+  }
+}
+
+window.addEventListener('resize', sesuaikanTataLetakLayar);
+window.addEventListener('load', sesuaikanTataLetakLayar);
+setTimeout(sesuaikanTataLetakLayar, 100);

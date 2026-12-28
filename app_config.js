@@ -73,66 +73,79 @@ function updateBadgeAntrean() {
 
 function bukaModalSetting() {
   tampilkanModalHTML(`
-    <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-2xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
-      <div class="flex justify-between items-center border-b border-slate-700 pb-2">
-        <h2 class="text-lg font-bold">⚙️ Pengaturan Sistem Kasir</h2>
-        <button onclick="tutupModal()" class="text-xl font-bold">✕</button>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-        <div><label class="text-slate-400">Nama Toko:</label><input id="inpNamaToko" value="${escHtml(namaToko)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
-        <div><label class="text-slate-400">PIN Owner:</label><input id="inpPinOwner" type="password" value="${escHtml(pinOwner)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
-        <div><label class="text-amber-400">Belanja per 1 Poin (Rp):</label><input id="inpNominalPerPoin" type="number" value="${sysCfg.nominalPerPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
-        <div><label class="text-amber-400">Nilai Tukar 1 Poin (Rp):</label><input id="inpNilaiTukarPoin" type="number" value="${sysCfg.nilaiTukarPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
-        <div>
-          <label class="text-amber-400">Minimal / Kelipatan Tukar Poin:</label>
-          <input id="inpMinTukarPoin" type="number" value="${sysCfg.minTukarPoin || 50}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
-        </div>    
-        <div><label class="text-emerald-400">Pembulatan Total:</label>
-          <select id="selPembulatan" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
-            <option value="0" ${sysCfg.pembulatan==0?'selected':''}>Tanpa Pembulatan</option>
-            <option value="100" ${sysCfg.pembulatan==100?'selected':''}>Bulatkan Rp 100</option>
-            <option value="500" ${sysCfg.pembulatan==500?'selected':''}>Bulatkan Rp 500</option>
-          </select>
-        </div>
-        <div><label class="text-violet-400">Jarak Potong Struk (Baris):</label>
-          <select id="selFeedStruk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
-            <option value="2" ${sysCfg.feedStruk==2?'selected':''}>2 Baris</option>
-            <option value="4" ${sysCfg.feedStruk==4?'selected':''}>4 Baris (Standar)</option>
-            <option value="6" ${sysCfg.feedStruk==6?'selected':''}>6 Baris</option>
-            <option value="8" ${sysCfg.feedStruk==8?'selected':''}>8 Baris</option>
-          </select>
-        </div>
-        <div><label class="text-sky-400">Tema Layar:</label>
-          <select id="selTemaLayar" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
-            <option value="DARK" ${sysCfg.tema=='DARK'?'selected':''}>Gelap (Dark Mode)</option>
-            <option value="LIGHT" ${sysCfg.tema=='LIGHT'?'selected':''}>Terang (Light Mode)</option>
-          </select>
-        </div>
-        <div><label class="text-sky-400">Kolom Produk:</label>
-          <select id="selKolomProduk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
-            <option value="3" ${sysCfg.kolomProduk==3?'selected':''}>3 Kolom</option>
-            <option value="4" ${sysCfg.kolomProduk==4?'selected':''}>4 Kolom</option>
-            <option value="5" ${sysCfg.kolomProduk==5?'selected':''}>5 Kolom</option>
-          </select>
-        </div>
-        <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+    <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; width:95%; max-width:640px; max-height:80dvh; display:flex; flex-direction:column; color:#f8fafc; overflow:hidden;">
+      
+      <!-- Header Tetap di Atas -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #334155; flex-shrink:0;">
+        <h2 style="font-size:16px; font-weight:800;">⚙️ Pengaturan Sistem Kasir</h2>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
 
-      <!-- Tombol Cadangan & Pemulihan Data Lokal (.json) -->
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px; border-top:1px solid #334155;">
-        <button type="button" onclick="downloadFileBackupLokal()" style="background:#0284c7; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; cursor:pointer; border:none;">
-          💾 Download Cadangan (.json)
+      <!-- Area Form yang Bisa Di-scroll Bebas (Portrait & Landscape) -->
+      <div style="flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:12px;">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div><label class="text-slate-400">Nama Toko:</label><input id="inpNamaToko" value="${escHtml(namaToko)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+          <div><label class="text-slate-400">PIN Owner:</label><input id="inpPinOwner" type="password" value="${escHtml(pinOwner)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+          <div><label class="text-amber-400">Belanja per 1 Poin (Rp):</label><input id="inpNominalPerPoin" type="number" value="${sysCfg.nominalPerPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+          <div><label class="text-amber-400">Nilai Tukar 1 Poin (Rp):</label><input id="inpNilaiTukarPoin" type="number" value="${sysCfg.nilaiTukarPoin}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+          <div>
+            <label class="text-amber-400">Minimal / Kelipatan Tukar Poin:</label>
+            <input id="inpMinTukarPoin" type="number" value="${sysCfg.minTukarPoin || 50}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
+          </div>    
+          <div><label class="text-emerald-400">Pembulatan Total:</label>
+            <select id="selPembulatan" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+              <option value="0" ${sysCfg.pembulatan==0?'selected':''}>Tanpa Pembulatan</option>
+              <option value="100" ${sysCfg.pembulatan==100?'selected':''}>Bulatkan Rp 100</option>
+              <option value="500" ${sysCfg.pembulatan==500?'selected':''}>Bulatkan Rp 500</option>
+            </select>
+          </div>
+          <div><label class="text-violet-400">Jarak Potong Struk (Baris):</label>
+            <select id="selFeedStruk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+              <option value="2" ${sysCfg.feedStruk==2?'selected':''}>2 Baris</option>
+              <option value="4" ${sysCfg.feedStruk==4?'selected':''}>4 Baris (Standar)</option>
+              <option value="6" ${sysCfg.feedStruk==6?'selected':''}>6 Baris</option>
+              <option value="8" ${sysCfg.feedStruk==8?'selected':''}>8 Baris</option>
+            </select>
+          </div>
+          <div><label class="text-sky-400">Tema Layar:</label>
+            <select id="selTemaLayar" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+              <option value="DARK" ${sysCfg.tema=='DARK'?'selected':''}>Gelap (Dark Mode)</option>
+              <option value="LIGHT" ${sysCfg.tema=='LIGHT'?'selected':''}>Terang (Light Mode)</option>
+            </select>
+          </div>
+          <div><label class="text-sky-400">Kolom Produk:</label>
+            <select id="selKolomProduk" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">
+              <option value="3" ${sysCfg.kolomProduk==3?'selected':''}>3 Kolom</option>
+              <option value="4" ${sysCfg.kolomProduk==4?'selected':''}>4 Kolom</option>
+              <option value="5" ${sysCfg.kolomProduk==5?'selected':''}>5 Kolom</option>
+            </select>
+          </div>
+          <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
+        </div>
+
+        <!-- Tombol Cadangan & Pemulihan Data Lokal (.json) -->
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px; border-top:1px solid #334155;">
+          <button type="button" onclick="downloadFileBackupLokal()" style="background:#0284c7; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; cursor:pointer; border:none;">
+            💾 Download Cadangan (.json)
+          </button>
+          <label style="background:#475569; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; text-align:center; cursor:pointer;">
+            📂 Pulihkan Cadangan (.json)
+            <input type="file" accept=".json" onchange="pulihkanFileBackupLokal(this)" style="display:none;" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Tombol Simpan Terkunci di Bawah (Selalu Terlihat & Tidak Tertutup Tombol Navigasi HP) -->
+      <div style="padding:12px 16px; border-top:1px solid #334155; background:#0f172a; flex-shrink:0;">
+        <button type="button" onclick="simpanSetting()" style="width:100%; background:#059669; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:14px; cursor:pointer;">
+          💾 Simpan & Sync Data
         </button>
-        <label style="background:#475569; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; text-align:center; cursor:pointer;">
-          📂 Pulihkan Cadangan (.json)
-          <input type="file" accept=".json" onchange="pulihkanFileBackupLokal(this)" style="display:none;" />
-        </label>
       </div>
 
-      <button onclick="simpanSetting()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl font-bold text-sm">💾 Simpan & Sync Data</button>
     </div>
   `);
 }
+
 
 function simpanSetting() {
   namaToko = document.getElementById('inpNamaToko').value.trim() || 'TOKO FROZEN & SAYUR SEGAR';
@@ -151,10 +164,27 @@ function simpanSetting() {
   localStorage.setItem('pos_pin_owner', pinOwner);
   localStorage.setItem('pos_cloud_url', cloudURL);
   localStorage.setItem('pos_sys_cfg', JSON.stringify(sysCfg));
+
+  // Sinkronkan PIN Owner baru ke Google Sheets agar otomatis berlaku di semua HP Sales
+  if (cloudURL) {
+    const listAksesDenganOwner = [
+      { nama: 'OWNER', pin: pinOwner, status: 'OWNER' },
+      ...(typeof daftarAksesSales !== 'undefined' && Array.isArray(daftarAksesSales)
+        ? daftarAksesSales.filter(x => String(x.nama || '').trim().toUpperCase() !== 'OWNER')
+        : [])
+    ];
+    antreanCloud.push({
+      tabel: 'Akses_Sales',
+      daftar: listAksesDenganOwner
+    });
+    if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+    uploadAntreanCloud(false);
+  }
+
   terapkanPengaturanTampilan();
   renderKeranjang();
   tutupModal();
-  tampilToast('Pengaturan disimpan!');
+  tampilToast('Pengaturan & PIN Owner disimpan!');
   if (cloudURL) tarikSemuaMasterCloud();
 }
 
@@ -242,3 +272,52 @@ function pulihkanFileBackupLokal(inputEl) {
 
 // Jalankan auto-backup setiap 2 menit secara otomatis di latar belakang
 setInterval(buatCadanganOtomatisLokal, 120000);
+let daftarKasir = JSON.parse(localStorage.getItem('pos_daftar_kasir') || '["Kasir 1","Kasir 2","Owner"]');
+let kasirAktif = localStorage.getItem('pos_kasir_aktif') || daftarKasir[0];
+
+function bukaModalGantiKasir() {
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:16px; width:92%; max-width:400px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:16px; font-weight:800; color:#7dd3fc;">👤 Pilih Kasir Bertugas</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        ${daftarKasir.map(nama => `
+          <button onclick="pilihKasirAktif('${escHtml(nama)}')"
+            style="background:${nama === kasirAktif ? '#0284c7' : '#0f172a'}; border:1px solid ${nama === kasirAktif ? '#38bdf8' : '#334155'}; border-radius:10px; padding:10px 14px; text-align:left; font-weight:bold; font-size:14px; color:white; cursor:pointer; display:flex; justify-content:space-between;">
+            <span>👤 ${escHtml(nama)}</span>
+            <span>${nama === kasirAktif ? '✅ Aktif' : 'Pilih'}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div style="border-top:1px solid #334155; padding-top:10px; display:flex; gap:6px;">
+        <input id="inpTambahKasirBaru" placeholder="Tambah nama kasir baru..."
+          style="flex:1; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px 10px; font-size:12px; color:white; outline:none;" />
+        <button onclick="tambahKasirBaru()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">+ Tambah</button>
+      </div>
+    </div>
+  `);
+}
+
+function pilihKasirAktif(nama) {
+  kasirAktif = nama;
+  localStorage.setItem('pos_kasir_aktif', kasirAktif);
+  const lbl = document.getElementById('lblKasirAktif');
+  if (lbl) lbl.textContent = kasirAktif;
+  tutupModal();
+  tampilToast(`👤 Kasir aktif: ${kasirAktif}`);
+}
+
+function tambahKasirBaru() {
+  const inp = document.getElementById('inpTambahKasirBaru');
+  const val = (inp?.value || '').trim();
+  if (!val) return;
+  if (!daftarKasir.includes(val)) {
+    daftarKasir.push(val);
+    localStorage.setItem('pos_daftar_kasir', JSON.stringify(daftarKasir));
+  }
+  pilihKasirAktif(val);
+}

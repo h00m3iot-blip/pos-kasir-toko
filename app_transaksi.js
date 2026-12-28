@@ -132,28 +132,46 @@ async function prosesTransaksiSelesai() {
 
   const waktu = waktuSekarang();
   const idTrx = 'TRX-' + waktu.replace(/[-: ]/g, '').slice(4);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   const rincian = keranjang.map(it => `${it.nama} (${it.qty})`).join(', ');
   const labelMet = (metodeAktif === 'SPLIT') ? `SPLIT (T:${bayar} Q:${total - bayar})` : metodeAktif;
   const isMemberResmi = (idxM >= 0 && daftarMember[idxM]);
   const poinBaru = (isMemberResmi && metodeAktif !== 'TEMPO' && sysCfg.nominalPerPoin > 0)
     ? Math.floor(total / sysCfg.nominalPerPoin)
     : 0;
+
   if (idxM >= 0 && daftarMember[idxM]) {
-    if (poinTerpakaiAktif > 0) {
-      daftarMember[idxM].poin = Math.max(0, Number(daftarMember[idxM].poin || 0) - poinTerpakaiAktif);
+    const dipakai = Number(poinTerpakaiAktif || 0);
+    const deltaPoin = poinBaru - dipakai;
+    const deltaPiutang = (metodeAktif === 'TEMPO') ? total : 0;
+
+    if (dipakai > 0) {
+      daftarMember[idxM].poin = Math.max(0, Number(daftarMember[idxM].poin || 0) - dipakai);
     }
     daftarMember[idxM].poin += poinBaru;
+    if (deltaPiutang > 0) {
+      daftarMember[idxM].sisaPiutang = Number(daftarMember[idxM].sisaPiutang || 0) + deltaPiutang;
+    }
+
     localStorage.setItem('pos_member', JSON.stringify(daftarMember));
     antreanCloud.push({
-      tabel: 'Member', id_member: daftarMember[idxM].id, nama_member: daftarMember[idxM].nama,
-      no_wa: daftarMember[idxM].noWA, level_harga: daftarMember[idxM].level, poin: daftarMember[idxM].poin,
-      limit_piutang: daftarMember[idxM].limitPiutang, sisa_piutang: daftarMember[idxM].sisaPiutang
+      tabel: 'Member',
+      id_member: daftarMember[idxM].id,
+      nama_member: daftarMember[idxM].nama,
+      no_wa: daftarMember[idxM].noWA,
+      level_harga: daftarMember[idxM].level,
+      poin: daftarMember[idxM].poin,
+      delta_poin: deltaPoin,
+      limit_piutang: daftarMember[idxM].limitPiutang,
+      sisa_piutang: daftarMember[idxM].sisaPiutang,
+      delta_piutang: deltaPiutang
     });
     renderDropdownMember();
   }
 
+
   const struk = {
-    idTrx, waktu, member, metode: labelMet, items: [...keranjang], total,
+    idTrx, waktu, kasir: namaKasir, member, metode: labelMet, items: [...keranjang], total,
     bayar: (metodeAktif === 'TUNAI') ? bayar : total,
     kembalian: (metodeAktif === 'TUNAI') ? Math.max(0, bayar - total) : 0,
     poin: poinBaru
@@ -170,13 +188,13 @@ async function prosesTransaksiSelesai() {
   });
 
   if (metodeAktif === 'SPLIT') {
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: 'Penjualan SPLIT Tunai', kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: bayar, kredit: 0 });
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: 'Penjualan SPLIT QRIS', kode_akun: '1-102', nama_akun: 'Bank / QRIS', debit: total - bayar, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: `Penjualan SPLIT Tunai [${namaKasir}]`, kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: bayar, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: `Penjualan SPLIT QRIS [${namaKasir}]`, kode_akun: '1-102', nama_akun: 'Bank / QRIS', debit: total - bayar, kredit: 0 });
   } else {
     const ak = metodeAktif === 'TUNAI' ? ['1-101', 'Kas Laci Tunai'] : (metodeAktif === 'QRIS' ? ['1-102', 'Bank / QRIS'] : ['1-103', 'Piutang Usaha']);
-    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: 'Penjualan ' + metodeAktif, kode_akun: ak[0], nama_akun: ak[1], debit: total, kredit: 0 });
+    antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: `Penjualan ${metodeAktif} [${namaKasir}]`, kode_akun: ak[0], nama_akun: ak[1], debit: total, kredit: 0 });
   }
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: 'Penjualan ' + metodeAktif, kode_akun: '4-101', nama_akun: 'Pendapatan Penjualan', debit: 0, kredit: total });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: idTrx, keterangan: `Penjualan ${metodeAktif} [${namaKasir}]`, kode_akun: '4-101', nama_akun: 'Pendapatan Penjualan', debit: 0, kredit: total });
 
   if (metodeAktif === 'TEMPO') {
     const hp = { tabel: 'Hutang_Piutang', waktu, jenis: 'PIUTANG', nama_pihak: member, total, dibayar: 0, sisa: total, jatuh_tempo: document.getElementById('inpJatuhTempo')?.value || '-', status: 'BELUM LUNAS' };
@@ -184,29 +202,46 @@ async function prosesTransaksiSelesai() {
     localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
     antreanCloud.push(hp);
   }
-  if (idSOAktif) antreanCloud.push({ tabel: 'hapus_so', id_so: idSOAktif });
+  if (idSOAktif) {
+    antreanCloud.push({
+      tabel: 'UpdateStatusSO',
+      id_order: idSOAktif,
+      status: 'SELESAI',
+      catatan_kirim: `Selesai dibayar di Kasir (${waktu})`
+    });
+    daftarSO = daftarSO.filter(x => x.id !== idSOAktif);
+    simpanLokalSO();
+    idSOAktif = '';
+  }
 
   keranjang.forEach(it => {
     const p = daftarProduk.find(x => x.barcode === it.barcode);
     if (p) {
       p.stok = Number((p.stok - it.qty).toFixed(2));
-      catatKartuStok(p.barcode, p.nama, 'KELUAR', -it.qty, p.stok, `Penjualan ${idTrx} (${member})`);
+      catatKartuStok(p.barcode, p.nama, 'KELUAR', -it.qty, p.stok, `Penjualan ${idTrx} (${member}) [${namaKasir}]`);
       antreanCloud.push({
         tabel: 'Produk', barcode: p.barcode, nama_produk: p.nama, satuan: p.satuan,
         harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
-        stok: p.stok, kategori: p.kategori, tgl_expired: p.exp
+        stok: p.stok, delta_stok: -Number(it.qty), kategori: p.kategori, tgl_expired: p.exp
       });
     }
   });
+
 
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
   updateBadgeAntrean();
   kosongkanKeranjang();
   renderProduk();
   tutupModal();
+
+  if (typeof tampilkanModalTransaksiSukses === 'function') {
+    tampilkanModalTransaksiSukses(struk);
+  }
+
   try { await cetakStrukThermal(struk); } catch (e) { tampilToast('Tersimpan. Printer: ' + pesanBt(e)); }
-  uploadAntreanCloud();
+  uploadAntreanCloud(false);
 }
+
 async function httpGetText(url) {
   const cap = window.Capacitor;
   if (cap?.isNativePlatform?.()) {
@@ -218,40 +253,114 @@ async function httpGetText(url) {
   return await res.text();
 }
 
-async function uploadAntreanCloud() {
-  if (!cloudURL || antreanCloud.length === 0) return;
-  try {
-    while (antreanCloud.length > 0) {
-      const batch = antreanCloud.slice(0, 8);
-      await fetch(cloudURL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ batch })
-      });
-      antreanCloud.splice(0, batch.length);
-      updateBadgeAntrean();
-    }
-    tampilToast('Semua antrean terkirim ke Google Sheets!');
-  } catch (e) {
-    tampilToast('Upload tertunda (offline).');
+let sedangUpload = false;
+let waktuMulaiUpload = 0;
+
+function segarkanTombolUpload() {
+  const b = document.getElementById('btnUpload');
+  if (b) {
+    b.innerHTML = `☁️ UPLOAD (<span id="lblAntrean">${antreanCloud.length}</span>)`;
+  }
+  if (typeof updateBadgeAntrean === 'function') {
+    updateBadgeAntrean();
   }
 }
+
+async function uploadAntreanCloud(dariTombolManual = false) {
+  if (!cloudURL) {
+    if (dariTombolManual) tampilToast('⚠️ URL Cloud belum diatur di Setting!');
+    return;
+  }
+
+  if (antreanCloud.length === 0) {
+    segarkanTombolUpload();
+    if (dariTombolManual) tampilToast('✅ Semua data sudah tersinkron (0 antrean).');
+    return;
+  }
+
+  if (sedangUpload && (Date.now() - waktuMulaiUpload > 10000)) {
+    sedangUpload = false;
+  }
+
+  if (sedangUpload) {
+    if (dariTombolManual) tampilToast('⏳ Sedang mengirim...');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    segarkanTombolUpload();
+    if (dariTombolManual) tampilToast('❌ Internet masih terputus! Data aman di antrean.');
+    return;
+  }
+
+  sedangUpload = true;
+  waktuMulaiUpload = Date.now();
+  const btnUp = document.getElementById('btnUpload');
+  if (btnUp) btnUp.innerHTML = `⏳ Mengirim (${antreanCloud.length})...`;
+
+  try {
+    const paketKirim = antreanCloud.slice(0, 30);
+
+    // Wajib mode: 'no-cors' untuk POST ke Google Apps Script dari GitHub Pages
+    await fetch(cloudURL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ batch: paketKirim })
+    });
+
+    // Jika fetch selesai tanpa error jaringan, paket berhasil masuk ke server Google
+    antreanCloud.splice(0, paketKirim.length);
+    localStorage.setItem('pos_antrean', JSON.stringify(antreanCloud));
+    segarkanTombolUpload();
+
+    if (dariTombolManual) {
+      tampilToast(`✅ Terkirim ${paketKirim.length} data ke Google Sheets!`);
+    }
+
+    if (antreanCloud.length > 0) {
+      sedangUpload = false;
+      setTimeout(() => uploadAntreanCloud(false), 500);
+      return;
+    }
+  } catch (e) {
+    if (dariTombolManual) tampilToast('❌ Gagal kirim (koneksi terputus). Data tetap di antrean.');
+  } finally {
+    sedangUpload = false;
+    segarkanTombolUpload();
+  }
+}
+
+window.addEventListener('online', () => {
+  if (antreanCloud.length > 0) {
+    setTimeout(() => uploadAntreanCloud(false), 1500);
+  }
+});
 
 async function tarikSemuaMasterCloud() {
   if (!cloudURL) { bukaModalSetting(); return; }
   try {
     const textP = await httpGetText(`${cloudURL}?tabel=Produk`);
-    const barisP = textP.trim().split('\n').filter(l => l.includes(';'));
+    //const barisP = textP.trim().split('\n').filter(l => l.includes(';'));
+    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8);
+
     if (barisP.length > 0) {
       daftarProduk = barisP.map(b => {
         const c = b.split(';');
         return {
-          barcode: c[0], nama: c[1], satuan: c[2] || 'Pcs',
-          beli: Number(c[3] || 0), jual: Number(c[4] || 0), grosir: Number(c[5] || 0),
-          minGrosir: Number(c[6] || 0), stok: Number(c[7] || 0), kategori: c[8] || 'Umum', exp: c[9] || '-'
+          barcode: (c[0] || '').trim(),
+          nama: (c[1] || '').trim(),
+          satuan: (c[2] || 'Pcs').trim(),
+          beli: Number(c[3] || 0),
+          jual: Number(c[4] || 0),
+          grosir: Number(c[5] || 0),
+          minGrosir: Number(c[6] || 0),
+          stok: Number(c[7] || 0),
+          kategori: (c[8] || 'Umum').trim(),
+          exp: (c[9] || '-').trim()
         };
-      });
+      }).filter(p => p.barcode && p.nama && Math.abs(p.beli) < 100000000);
+
       localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
       renderKategori();
       renderProduk();
@@ -384,24 +493,57 @@ function renderIsiModalSO() {
     return;
   }
 
-  box.innerHTML = daftarSO.map((so, i) => `
-    <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <div style="min-width:0; flex:1;">
-        <div style="font-weight:800; font-size:14px; color:#ffffff;">${escHtml(so.pelanggan)} <span style="font-size:11px; color:#fbbf24;">(Sales: ${escHtml(so.sales)})</span></div>
-        <div style="font-size:12px; color:#cbd5e1; margin-top:4px; line-height:1.4;">${escHtml(so.rincian)}</div>
-        <div style="font-size:13px; font-weight:800; color:#34d399; margin-top:6px;">${fmtRp(so.total)} • ${escHtml(so.metode)}</div>
+  box.innerHTML = daftarSO.map((so, i) => {
+    const sedangAktif = (typeof idSOAktif !== 'undefined' && idSOAktif && idSOAktif === so.id);
+    return `
+      <div style="background:#0f172a; border:1.5px solid ${sedangAktif ? '#f59e0b' : '#334155'}; border-radius:12px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div style="min-w-0; flex:1;">
+          <div style="font-weight:800; font-size:14px; color:#ffffff;">
+            ${escHtml(so.pelanggan)} <span style="font-size:11px; color:#fbbf24;">(Sales: ${escHtml(so.sales)})</span>
+            ${sedangAktif ? `<span style="background:#f59e0b; color:#0f172a; font-size:10px; padding:1px 6px; border-radius:5px; margin-left:4px;">⏳ Di Layar Kasir</span>` : ''}
+          </div>
+          <div style="font-size:12px; color:#cbd5e1; margin-top:4px; line-height:1.4;">${escHtml(so.rincian)}</div>
+          <div style="font-size:13px; font-weight:800; color:#34d399; margin-top:6px;">${fmtRp(so.total)} • ${escHtml(so.metode)}</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button onclick="prosesSalesOrderKeKeranjang(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:10px 12px; font-weight:800; font-size:12px; cursor:pointer;">
+            ➡️ Proses ke Kasir
+          </button>
+          <button onclick="tolakSalesOrder(${i})" style="background:#7f1d1d; color:#fecaca; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:12px; cursor:pointer;">
+            🗑️
+          </button>
+        </div>
       </div>
-      <div style="display:flex; gap:6px; flex-shrink:0;">
-        <button onclick="prosesSalesOrderKeKeranjang(${i})" style="background:#16a34a; color:white; border:none; border-radius:10px; padding:10px 12px; font-weight:800; font-size:12px; cursor:pointer;">
-          ➡️ Proses ke Kasir
-        </button>
-        <button onclick="daftarSO.splice(${i},1); simpanLokalSO(); renderIsiModalSO();" style="background:#7f1d1d; color:#fecaca; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:12px; cursor:pointer;">
-          🗑️
-        </button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
+
+function tolakSalesOrder(idx) {
+  const so = daftarSO[idx];
+  if (!so) return;
+  const idTarget = String(so.id || so.id_order || '').trim();
+
+  if (idTarget) {
+    antreanCloud.push({
+      tabel: 'UpdateStatusSO',
+      id_order: idTarget,
+      status: 'DIBATALKAN',
+      catatan_kirim: `Ditolak / Dihapus Kasir (${waktuSekarang()})`
+    });
+    if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
+    uploadAntreanCloud(false);
+  }
+
+  if (typeof idSOAktif !== 'undefined' && idSOAktif === idTarget) {
+    idSOAktif = '';
+  }
+
+  daftarSO.splice(idx, 1);
+  simpanLokalSO();
+  renderIsiModalSO();
+  tampilToast(`🗑️ Order ${escHtml(so.pelanggan)} dibatalkan.`);
+}
+
 
 function prosesSalesOrderKeKeranjang(idx) {
   const so = daftarSO[idx];
@@ -504,3 +646,45 @@ function prosesSalesOrderKeKeranjang(idx) {
   tutupModal();
   tampilToast(`✅ ${jumlahMasuk} item pesanan ${namaAsli} masuk ke keranjang!`);
 }
+// === AUTO-SYNC SINKRONISASI MULTI-PERANGKAT (PRODUK & MEMBER) SETIAP 2 MENIT ===
+setInterval(async () => {
+  if (!cloudURL || !navigator.onLine || sedangUpload) return;
+  // Jangan tarik data jika masih ada antrean lokal yang belum terkirim
+  if (antreanCloud.length > 0) {
+    uploadAntreanCloud(false);
+    return;
+  }
+  try {
+    // 1. Tarik pembaruan stok & harga Produk
+    const textP = await httpGetText(`${cloudURL}?tabel=Produk`);
+    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8);
+    if (barisP.length > 0) {
+      daftarProduk = barisP.map(b => {
+        const c = b.split(';');
+        return {
+          barcode: (c[0] || '').trim(), nama: (c[1] || '').trim(), satuan: (c[2] || 'Pcs').trim(),
+          beli: Number(c[3] || 0), jual: Number(c[4] || 0), grosir: Number(c[5] || 0),
+          minGrosir: Number(c[6] || 0), stok: Number(c[7] || 0), kategori: (c[8] || 'Umum').trim(), exp: (c[9] || '-').trim()
+        };
+      }).filter(p => p.barcode && p.nama && Math.abs(p.beli) < 100000000);
+      localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
+      renderProduk();
+    }
+
+    // 2. Tarik pembaruan poin & piutang Member
+    const textM = await httpGetText(`${cloudURL}?tabel=Member`);
+    const barisM = textM.trim().split(/\r?\n/).filter(l => l.split(';').length >= 5);
+    if (barisM.length > 0) {
+      daftarMember = barisM.map(b => {
+        const c = b.split(';');
+        return {
+          id: (c[0] || '').trim(), nama: (c[1] || '').trim(), noWA: (c[2] || '-').trim(),
+          level: (c[3] || 'Umum').trim(), poin: Number(c[4] || 0),
+          limitPiutang: Number(c[5] || 0), sisaPiutang: Number(c[6] || 0)
+        };
+      }).filter(m => m.id && m.nama);
+      localStorage.setItem('pos_member', JSON.stringify(daftarMember));
+      if (typeof renderDropdownMember === 'function') renderDropdownMember();
+    }
+  } catch (e) {}
+}, 120000);
