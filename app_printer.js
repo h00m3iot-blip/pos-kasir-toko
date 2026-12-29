@@ -1,5 +1,23 @@
 let portSerialLaptop = null;
 
+// Otomatis sambungkan kembali port Bluetooth/Serial yang sudah pernah diizinkan di laptop saat reload
+async function sambungUlangPortLaptopOtomatis() {
+  if (apakahDiDalamApk() || !('serial' in navigator)) return;
+  try {
+    const ports = await navigator.serial.getPorts();
+    if (ports && ports.length > 0) {
+      portSerialLaptop = ports[0];
+      if (!portSerialLaptop.readable && !portSerialLaptop.writable) {
+        await portSerialLaptop.open({ baudRate: 9600 });
+      }
+      updateLabelPrinter();
+    }
+  } catch (e) {
+    portSerialLaptop = null;
+  }
+}
+window.addEventListener('load', () => setTimeout(sambungUlangPortLaptopOtomatis, 600));
+
 function apakahDiDalamApk() {
   return Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 }
