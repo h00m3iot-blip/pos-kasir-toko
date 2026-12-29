@@ -652,7 +652,7 @@ function prosesSalesOrderKeKeranjang(idx) {
     }
   });
 
-  daftarSO.splice(idx, 1);
+  //daftarSO.splice(idx, 1);
   simpanLokalSO();
 
   renderKeranjang();
