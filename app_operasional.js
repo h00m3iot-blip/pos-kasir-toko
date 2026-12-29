@@ -1462,10 +1462,20 @@ function eksekusiBukaWA() {
     tampilToast('Masukkan nomor WhatsApp yang valid!');
     return;
   }
-  const url = 'https://api.whatsapp.com/send?phone=' + noWA + '&text=' + encodeURIComponent(window.__pesanWAAktif || '');
-  window.location.href = url;
+  const teks = encodeURIComponent(window.__pesanWAAktif || '');
+  const isApk = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const url = isApk
+    ? `https://wa.me{noWA}?text=${teks}`
+    : `https://whatsapp.com{noWA}&text=${teks}`;
+
   tutupModal();
+  if (isApk) {
+    window.open(url, '_system');
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
 }
+
 // === MODAL SUKSES TRANSAKSI & TOMBOL CEPAT KIRIM STRUK WA ===
 function tampilkanModalTransaksiSukses(struk) {
   if (!struk) return;
