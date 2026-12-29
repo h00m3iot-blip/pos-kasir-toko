@@ -407,6 +407,13 @@ async function tarikSalesOrderCloud() {
       return;
     }
 
+    // Ingat semua ID pesanan yang pernah ditarik agar tidak pernah berbunyi dua kali
+    const tersimpanId = JSON.parse(localStorage.getItem('pos_id_so_pernah_tarik') || '[]');
+    window.__riwayatIdSOTerima = window.__riwayatIdSOTerima || new Set([
+      ...tersimpanId.map(id => String(id).trim().toUpperCase()),
+      ...daftarSO.map(x => String(x.id || '').trim().toUpperCase())
+    ]);
+
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 3);
     let adaBaru = 0;
     let pelangganBaruTerakhir = '';
@@ -421,6 +428,7 @@ async function tarikSalesOrderCloud() {
       if (idxRincian < 0) idxRincian = 4;
 
       const idBaru = c[0] || ('SO-' + Date.now() + '-' + idx);
+      const idUpper = String(idBaru).trim().toUpperCase();
       const rincianBaru = c[idxRincian] || line;
 
       const kandidatSebelum = c.slice(1, idxRincian).filter(val =>
@@ -441,8 +449,9 @@ async function tarikSalesOrderCloud() {
       const namaPelangganTampil = mbrObj ? mbrObj.nama : kodeAtauNamaPelanggan;
       const metodeKetemu = c.find(val => kataMetode.includes(val.toUpperCase())) || 'TUNAI';
 
-      const sudahAda = daftarSO.some(x => x.id === idBaru && x.rincian === rincianBaru);
+      const sudahAda = window.__riwayatIdSOTerima.has(idUpper) || daftarSO.some(x => String(x.id || '').trim().toUpperCase() === idUpper);
       if (!sudahAda) {
+        window.__riwayatIdSOTerima.add(idUpper);
         daftarSO.push({
           id: idBaru,
           sales: salesNama,
@@ -457,6 +466,9 @@ async function tarikSalesOrderCloud() {
       }
     });
 
+    // Simpan daftar ID yang sudah pernah diterima (maksimal 200 terakhir agar ringan)
+    localStorage.setItem('pos_id_so_pernah_tarik', JSON.stringify([...window.__riwayatIdSOTerima].slice(-200)));
+
     simpanLokalSO();
     if (adaBaru > 0) {
       bunyikanNotifOrder(adaBaru, pelangganBaruTerakhir);
@@ -465,6 +477,7 @@ async function tarikSalesOrderCloud() {
     console.error('Gagal tarik SO:', e);
   }
 }
+
 async function bukaModalSalesOrder() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; width:95%; max-width:720px; max-height:85vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
