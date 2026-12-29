@@ -225,6 +225,9 @@ function susunBytesStruk(struk) {
   const garis = '-'.repeat(32);
   const rp = (n) => Math.round(n || 0).toLocaleString('id-ID');
   const judul = namaToko + '\n';
+  const alamatStruk = (sysCfg && sysCfg.alamatToko) ? sysCfg.alamatToko + '\n' : '';
+  const telpStruk = (sysCfg && sysCfg.telpToko) ? 'WA/Telp: ' + sysCfg.telpToko + '\n' : '';
+  const footerStruk = (sysCfg && sysCfg.footerNota) ? sysCfg.footerNota : 'Terima kasih';
   const namaKasir = struk.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir');
 
   let isi = garis + '\n';
@@ -244,20 +247,36 @@ function susunBytesStruk(struk) {
   isi += barisStruk('TOTAL', 'Rp ' + rp(struk.total)) + '\n';
   isi += barisStruk('BAYAR', 'Rp ' + rp(struk.bayar)) + '\n';
   isi += barisStruk('KEMBALI', 'Rp ' + rp(struk.kembalian)) + '\n';
-  if (struk.poin && struk.poin > 0) {
-    isi += barisStruk('POIN DIDAPAT', '+' + struk.poin + ' Poin') + '\n';
+
+  // Tampilkan poin hanya untuk Member & BUKAN transaksi TEMPO
+  const isTempo = String(struk.metode || '').toUpperCase().includes('TEMPO');
+  const isMember = struk.member && struk.member !== 'Umum';
+  if (isMember && !isTempo && (struk.poin > 0 || struk.totalPoin > 0)) {
+    isi += garis + '\n';
+    isi += barisStruk('POIN DIDAPAT', '+' + (struk.poin || 0) + ' Poin') + '\n';
+    if (struk.totalPoin > 0) {
+      isi += barisStruk('TOTAL SALDO POIN', struk.totalPoin + ' Poin') + '\n';
+    }
   }
+
   isi += garis + '\n';
-  isi += 'Terima kasih\n';
+  isi += footerStruk + '\n';
 
   const feedBaris = Number(sysCfg.feedStruk || 4);
   const initTengahTebal = [0x1B, 0x40, 0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01];
+  const tengahNormal = [0x1B, 0x45, 0x00, 0x1B, 0x61, 0x01];
   const normalKiri = [0x1B, 0x45, 0x00, 0x1B, 0x61, 0x00];
   const feedPotong = [0x1B, 0x64, feedBaris];
 
-  return initTengahTebal.concat(teksKeByte(judul), normalKiri, teksKeByte(isi), feedPotong);
+  return initTengahTebal.concat(
+    teksKeByte(judul),
+    tengahNormal,
+    teksKeByte(alamatStruk + telpStruk),
+    normalKiri,
+    teksKeByte(isi),
+    feedPotong
+  );
 }
-
 
 async function kirimKePrinter(bytes) {
   await mintaIzinBluetoothAndroid();

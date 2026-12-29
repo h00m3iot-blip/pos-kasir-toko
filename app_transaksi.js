@@ -168,14 +168,14 @@ async function prosesTransaksiSelesai() {
     });
     renderDropdownMember();
   }
-
-
   const struk = {
     idTrx, waktu, kasir: namaKasir, member, metode: labelMet, items: [...keranjang], total,
     bayar: (metodeAktif === 'TUNAI') ? bayar : total,
     kembalian: (metodeAktif === 'TUNAI') ? Math.max(0, bayar - total) : 0,
-    poin: poinBaru
+    poin: poinBaru,
+    totalPoin: (idxM >= 0 && daftarMember[idxM]) ? Number(daftarMember[idxM].poin || 0) : 0
   };
+
   strukTerakhir = struk;
   localStorage.setItem('pos_struk_terakhir', JSON.stringify(struk));
   riwayatTransaksi.push(struk);

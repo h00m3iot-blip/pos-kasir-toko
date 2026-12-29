@@ -77,7 +77,7 @@ function bukaModalSetting() {
       
       <!-- Header Tetap di Atas -->
       <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid #334155; flex-shrink:0;">
-        <h2 style="font-size:16px; font-weight:800;">⚙️ Pengaturan Sistem Kasir</h2>
+        <h2 style="font-size:16px; font-weight:800;">⚙️ Pengaturan Sistem & Nota Kasir</h2>
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
 
@@ -123,6 +123,25 @@ function bukaModalSetting() {
           <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
         </div>
 
+        <!-- Pengaturan Tampilan Nota / Struk -->
+        <div style="border-top:1px solid #334155; padding-top:10px; display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:800; color:#fbbf24;">🧾 Pengaturan Header & Footer Nota</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="text-slate-400">Alamat Toko (Header Struk):</label>
+              <input id="inpAlamatToko" value="${escHtml(sysCfg.alamatToko || '')}" placeholder="Contoh: Jl. Raya Ciamis No. 12" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
+            </div>
+            <div>
+              <label class="text-slate-400">No. Telp / WhatsApp Toko:</label>
+              <input id="inpTelpToko" value="${escHtml(sysCfg.telpToko || '')}" placeholder="Contoh: 0812-XXXX-XXXX" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
+            </div>
+          </div>
+          <div class="text-xs">
+            <label class="text-slate-400">Catatan / Ucapan Bawah Nota (Footer):</label>
+            <textarea id="inpFooterNota" rows="2" placeholder="Contoh: Terima Kasih Sudah Berbelanja!" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1">${escHtml(sysCfg.footerNota || 'Terima Kasih Sudah Berbelanja!\nBarang yang sudah dibeli tidak dapat ditukar.')}</textarea>
+          </div>
+        </div>
+
         <!-- Tombol Cadangan & Pemulihan Data Lokal (.json) -->
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px; border-top:1px solid #334155;">
           <button type="button" onclick="downloadFileBackupLokal()" style="background:#0284c7; color:white; padding:9px; border-radius:10px; font-weight:bold; font-size:12px; cursor:pointer; border:none;">
@@ -146,7 +165,6 @@ function bukaModalSetting() {
   `);
 }
 
-
 function simpanSetting() {
   namaToko = document.getElementById('inpNamaToko').value.trim() || 'TOKO FROZEN & SAYUR SEGAR';
   pinOwner = document.getElementById('inpPinOwner').value.trim() || '1234';
@@ -158,7 +176,10 @@ function simpanSetting() {
     pembulatan: Number(document.getElementById('selPembulatan').value || 0),
     feedStruk: Number(document.getElementById('selFeedStruk').value || 4),
     tema: document.getElementById('selTemaLayar').value || 'DARK',
-    kolomProduk: Number(document.getElementById('selKolomProduk').value || 4)
+    kolomProduk: Number(document.getElementById('selKolomProduk').value || 4),
+    alamatToko: (document.getElementById('inpAlamatToko')?.value || '').trim(),
+    telpToko: (document.getElementById('inpTelpToko')?.value || '').trim(),
+    footerNota: (document.getElementById('inpFooterNota')?.value || '').trim()
   };
   localStorage.setItem('pos_nama_toko', namaToko);
   localStorage.setItem('pos_pin_owner', pinOwner);
@@ -184,7 +205,7 @@ function simpanSetting() {
   terapkanPengaturanTampilan();
   renderKeranjang();
   tutupModal();
-  tampilToast('Pengaturan & PIN Owner disimpan!');
+  tampilToast('Pengaturan, Nota & PIN Owner disimpan!');
   if (cloudURL) tarikSemuaMasterCloud();
 }
 
