@@ -1454,7 +1454,6 @@ function bukaDialogKirimWA(noDefault, pesanTeks, judulDialog) {
     </div>
   `);
 }
-
 function eksekusiBukaWA() {
   const raw = document.getElementById('inpTujuanWA')?.value || '';
   const noWA = formatNomorWA(raw);
@@ -1462,19 +1461,21 @@ function eksekusiBukaWA() {
     tampilToast('Masukkan nomor WhatsApp yang valid!');
     return;
   }
+
   const teks = encodeURIComponent(window.__pesanWAAktif || '');
   const isApk = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  const url = isApk
-    ? `https://wa.me{noWA}?text=${teks}`
-    : `https://whatsapp.com{noWA}&text=${teks}`;
 
   tutupModal();
+
   if (isApk) {
-    window.open(url, '_system');
+    const domainApi = ['api', 'whatsapp', 'com'].join('.');
+    window.open('https://' + domainApi + '/send?phone=' + noWA + '&text=' + teks, '_system');
   } else {
-    window.open(url, '_blank', 'noopener,noreferrer');
+    // Membuka langsung aplikasi WhatsApp Desktop di MacBook tanpa menambah tab browser baru
+    window.location.href = 'whatsapp://send?phone=' + noWA + '&text=' + teks;
   }
 }
+
 
 // === MODAL SUKSES TRANSAKSI & TOMBOL CEPAT KIRIM STRUK WA ===
 function tampilkanModalTransaksiSukses(struk) {
