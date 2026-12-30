@@ -393,8 +393,21 @@ function simpanLokalSO() {
   }
 }
 
+let sedangTarikSO = false;
+let waktuMulaiTarikSO = 0;
+
 async function tarikSalesOrderCloud() {
   if (!cloudURL) return;
+
+  // Buka kunci otomatis jika koneksi sebelumnya menggantung lebih dari 12 detik
+  if (sedangTarikSO && (Date.now() - waktuMulaiTarikSO > 12000)) {
+    sedangTarikSO = false;
+  }
+  if (sedangTarikSO) return;
+
+  sedangTarikSO = true;
+  waktuMulaiTarikSO = Date.now();
+
   try {
     if (daftarMember.length === 0) {
       await tarikSemuaMasterCloud();
@@ -475,6 +488,8 @@ async function tarikSalesOrderCloud() {
     }
   } catch (e) {
     console.error('Gagal tarik SO:', e);
+  } finally {
+    sedangTarikSO = false;
   }
 }
 

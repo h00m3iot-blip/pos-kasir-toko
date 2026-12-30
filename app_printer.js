@@ -525,7 +525,7 @@ updateLabelPrinter();
 simpanLokalSO();
 if (cloudURL) {
   tarikSalesOrderCloud();
-  setInterval(tarikSalesOrderCloud, 45000);
+  setInterval(tarikSalesOrderCloud, 10000);
 }
 async function toggleLayarPenuh() {
   try {
