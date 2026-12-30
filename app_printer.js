@@ -527,21 +527,22 @@ if (cloudURL) {
   tarikSalesOrderCloud();
   setInterval(tarikSalesOrderCloud, 45000);
 }
-
-function kunciLayarLandscape() {
-  const jalankanKunci = async () => {
-    try {
-      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-        await document.documentElement.requestFullscreen().catch(() => {});
-      }
+async function toggleLayarPenuh() {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
       if (screen.orientation && screen.orientation.lock) {
         await screen.orientation.lock('landscape').catch(() => {});
       }
-    } catch (e) {}
-  };
-  document.addEventListener('click', jalankanKunci, { once: true });
+      tampilToast('⛶ Mode Layar Penuh aktif');
+    } else {
+      await document.exitFullscreen();
+      tampilToast('↙️ Keluar dari Layar Penuh');
+    }
+  } catch (e) {
+    tampilToast('⚠️ Perangkat tidak mendukung mode layar penuh.');
+  }
 }
-kunciLayarLandscape();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -552,6 +553,7 @@ const lblK = document.getElementById('lblKasirAktif');
 if (lblK && typeof kasirAktif !== 'undefined') {
   lblK.textContent = kasirAktif;
 }
+
 // === FITUR CETAK LABEL HARGA RAK & GARIS BARCODE (THERMAL 58MM) ===
 // === GENERATOR SVG BARCODE CODE128 MURNI & CETAK LABEL RAK ===
 const TABEL_CODE128 = [
