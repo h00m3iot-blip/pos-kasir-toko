@@ -752,6 +752,17 @@ function tutupScannerKameraSO() {
     streamKameraSO.getTracks().forEach(t => t.stop());
     streamKameraSO = null;
   }
+  document.getElementById('bannerScannerSO')?.remove();
+  tutupModalSO();
+}
+
+function tutupScannerKameraSO() {
+  if (timerScanSO) { clearInterval(timerScanSO); timerScanSO = null; }
+  if (streamKameraSO) {
+    streamKameraSO.getTracks().forEach(t => t.stop());
+    streamKameraSO = null;
+  }
+  document.getElementById('bannerScannerSO')?.remove();
   tutupModalSO();
 }
 
@@ -761,41 +772,74 @@ async function bukaScannerKameraSO() {
     return;
   }
 
-  bukaModalSO(`
-    <div style="background:#1e293b; border:2px solid #0284c7; border-radius:18px; width:100%; max-width:400px; padding:16px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="font-size:15px; font-weight:800; color:#38bdf8;">📷 Scan Barcode Barang</h3>
-        <button onclick="tutupScannerKameraSO()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
-      </div>
-      <div style="position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:12px; overflow:hidden;">
-        <video id="vidScannerSO" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover;"></video>
-        <div style="position:absolute; inset:20% 10%; border:2px solid #fbbf24; border-radius:10px; box-shadow:0 0 0 9999px rgba(0,0,0,0.45);"></div>
-      </div>
-      <div style="font-size:11px; color:#94a3b8; text-align:center;">Arahkan garis barcode kemasan ke dalam kotak kuning</div>
+  document.getElementById('bannerScannerSO')?.remove();
+  const banner = document.createElement('div');
+  banner.id = 'bannerScannerSO';
+  banner.style.cssText = 'position:fixed; top:8px; left:50%; transform:translateX(-50%); width:94%; max-width:400px; background:#1e293b; border:2px solid #0284c7; border-radius:16px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; color:#f8fafc; z-index:80; box-shadow:0 12px 30px rgba(0,0,0,0.75);';
+  banner.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:13px; font-weight:800; color:#38bdf8;">📷 Scan Barcode (Mode Beruntun)</span>
+      <button onclick="tutupScannerKameraSO()" style="background:#dc2626; color:white; border:none; border-radius:7px; padding:3px 9px; font-weight:bold; font-size:12px;">✕ Tutup</button>
     </div>
-  `);
+    <div style="position:relative; width:100%; height:125px; background:#000; border-radius:10px; overflow:hidden;">
+      <video id="vidScannerSO" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover;"></video>
+      <div style="position:absolute; top:50%; left:8%; right:8%; height:2px; background:#fbbf24; box-shadow:0 0 8px #fbbf24;"></div>
+    </div>
+    <div id="lblStatusScanSO" style="font-size:10.5px; color:#94a3b8; text-align:center;">Menyalakan kamera belakang...</div>
+  `;
+  document.body.appendChild(banner);
 
   try {
-    streamKameraSO = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    streamKameraSO = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
     const vid = document.getElementById('vidScannerSO');
     if (vid) vid.srcObject = streamKameraSO;
 
-    if ('BarcodeDetector' in window) {
-      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a'] });
-      timerScanSO = setInterval(async () => {
-        if (!vid || vid.readyState < 2) return;
-        try {
-          const hasil = await detector.detect(vid);
-          if (hasil && hasil.length > 0) {
-            const kode = String(hasil[0].rawValue || '').trim();
-            if (kode) prosesHasilScanSO(kode);
-          }
-        } catch (e) {}
-      }, 300);
-    } else {
+    if (!('BarcodeDetector' in window)) {
       tutupScannerKameraSO();
       toast('⚠️ Browser ini belum mendukung BarcodeDetector otomatis. Gunakan kolom pencarian.');
+      return;
     }
+
+    const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'qr_code', 'upc_a', 'upc_e'] });
+    const lblStatus = document.getElementById('lblStatusScanSO');
+    if (lblStatus) lblStatus.textContent = 'Siap memindai barang beruntun...';
+
+    let jedaScanSO = false;
+    timerScanSO = setInterval(async () => {
+      if (jedaScanSO || !vid || vid.readyState < 2) return;
+      try {
+        const hasil = await detector.detect(vid);
+        if (hasil && hasil.length > 0) {
+          const kode = String(hasil[0].rawValue || '').trim();
+          if (!kode) return;
+
+          const p = produkSO.find(x => String(x.barcode).trim() === kode);
+          if (p) {
+            jedaScanSO = true;
+            ubahQtySO(p.barcode, 1);
+            toast(`✅ +1 ${p.nama}`);
+            if (lblStatus) lblStatus.textContent = `Terakhir masuk: ${p.nama}`;
+
+            // Bunyi beep konfirmasi
+            try {
+              const ctx = new (window.AudioContext || window.webkitAudioContext)();
+              const osc = ctx.createOscillator();
+              osc.frequency.value = 1200;
+              osc.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.1);
+            } catch (e) {}
+
+            setTimeout(() => { jedaScanSO = false; }, 1200);
+          } else {
+            if (lblStatus) lblStatus.textContent = `Kode (${kode}) tidak ada di katalog.`;
+          }
+        }
+      } catch (e) {}
+    }, 250);
   } catch (err) {
     tutupScannerKameraSO();
     toast('⚠️ Gagal membuka kamera. Pastikan izin kamera diizinkan.');
@@ -804,13 +848,10 @@ async function bukaScannerKameraSO() {
 
 function prosesHasilScanSO(kodeBarcode) {
   const p = produkSO.find(x => String(x.barcode).trim() === kodeBarcode);
-  tutupScannerKameraSO();
   if (p) {
     ubahQtySO(p.barcode, 1);
     toast(`✅ +1 ${p.nama}`);
   } else {
-    document.getElementById('inpCariSO').value = kodeBarcode;
-    renderKatalogSO();
     toast(`🔍 Kode ${kodeBarcode} tidak ditemukan di katalog.`);
   }
 }
@@ -1298,39 +1339,6 @@ function orderUlangDariRiwayatSO(idOrder) {
   pindahTabSales('tabOrder');
   toast(`🔁 ${r.items.length} item dimuat ulang ke keranjang!`);
 }
-async function sinkronStatusRiwayatSO(notif = false) {
-  if (!cloudUrlSO || !pinSales || !navigator.onLine || riwayatSO.length === 0) return;
-  if (notif) toast('⏳ Mengecek status pesanan di kasir...');
-  try {
-    const authQ = `&mode=sales&sales=${encodeURIComponent(namaSales)}&pin=${encodeURIComponent(pinSales)}`;
-    const res = await fetch(`${cloudUrlSO}?tabel=Status_Riwayat_SO${authQ}`);
-    const txt = await res.text();
-    if (!txt || txt.trim() === 'ERR_AKSES_DITOLAK') return;
-
-    const mapSt = {};
-    txt.trim().split(/\r?\n/).forEach(l => {
-      const c = l.split(';');
-      if (c[0]) mapSt[c[0].trim()] = { status: (c[1] || 'BARU').trim(), ket: (c[2] || '').trim() };
-    });
-
-    let adaPerubahan = false;
-    riwayatSO.forEach(r => {
-      if (mapSt[r.id_order]) {
-        r.terkirim = true;
-        if (r.status_toko !== mapSt[r.id_order].status) {
-          r.status_toko = mapSt[r.id_order].status;
-          r.ket_toko = mapSt[r.id_order].ket;
-          adaPerubahan = true;
-        }
-      }
-    });
-
-    localStorage.setItem('so_riwayat', JSON.stringify(riwayatSO));
-    if (adaPerubahan || notif) renderRiwayatSO();
-    if (notif) toast('✅ Status pesanan berhasil diperbarui!');
-  } catch (e) {}
-}
-let urlTerbukaOwnerSO = false;
 
 async function bukaKunciUrlOwnerSO() {
   // Tarik PIN Owner terbaru dari cloud secara otomatis jika online

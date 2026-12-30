@@ -370,6 +370,11 @@ function bukaModalMenuLain() {
         </button>
       </div>
 
+      <button onclick="bukaModalCetakLabelMassal()"
+        style="width:100%; background:#d97706; color:white; border:2px solid #fbbf24; padding:13px; border-radius:14px; font-weight:800; font-size:14px; cursor:pointer;">
+        🏷️ Cetak Label Harga & Barcode Banyak Produk Sekaligus
+      </button>
+
       <button onclick="tutupModal(); tampilToast('⏳ Menarik data Produk & Member...'); tarikSemuaMasterCloud();"
         style="width:100%; background:#0284c7; color:white; border:2px solid #38bdf8; padding:14px; border-radius:14px; font-weight:800; font-size:14px; cursor:pointer;">
         🔄 Sync Semua Data Master dari Google Sheets
@@ -516,7 +521,15 @@ function simpanPengeluaran() {
   if (logExp.length > 200) logExp.shift();
   localStorage.setItem('pos_log_exp', JSON.stringify(logExp));
 
-  antreanCloud.push({ tabel: 'Pengeluaran', waktu: w, id_exp: id, keterangan: ket, nominal: nom, sumber: smb });
+  antreanCloud.push({
+    tabel: 'Pengeluaran',
+    waktu: w,
+    id_keluar: id,
+    kategori: 'Operasional Toko',
+    keterangan: ket,
+    nominal: nom,
+    sumber_dana: smb
+  });
   antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: `Biaya: ${ket} [${namaKasir}]`, kode_akun: '5-201', nama_akun: 'Beban Operasional', debit: nom, kredit: 0 });
   antreanCloud.push({ tabel: 'Jurnal', tanggal: w, no_bukti: id, keterangan: `Biaya: ${ket} [${namaKasir}]`, kode_akun: kr[0], nama_akun: kr[1], debit: 0, kredit: nom });
   localStorage.setItem('pos_exp_hari', Number(localStorage.getItem('pos_exp_hari') || 0) + nom);
@@ -526,6 +539,7 @@ function simpanPengeluaran() {
   tampilToast(`✅ Pengeluaran dicatat (${namaKasir})!`);
   uploadAntreanCloud(false);
 }
+
 
 function bukaModalHutangPiutang() {
   const list = daftarHutangPiutang.map((hp, i) => ({ hp, i })).filter(x => x.hp.status !== 'LUNAS');
@@ -893,7 +907,6 @@ function cekPinDashboardOwner() {
   }
   tampilkanIsiDashboardOwner();
 }
-
 function tampilkanIsiDashboardOwner(tanggalPilih) {
   const hr = tanggalPilih || waktuSekarang().slice(0, 10);
   const trxHari = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(hr));
@@ -959,7 +972,11 @@ function tampilkanIsiDashboardOwner(tanggalPilih) {
           <div style="font-size:18px; font-weight:800; color:#c4b5fd;">📊 Dashboard Analisis Owner</div>
           <div style="font-size:11px; color:#94a3b8;">Ringkasan Performa Toko • Tanggal: <b>${hr}</b></div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button onclick="bukaModalLabaRugiBulanan()"
+            style="background:#059669; color:white; border:none; border-radius:8px; padding:6px 11px; font-weight:800; font-size:12px; cursor:pointer;">
+            📑 Laba Rugi Bulanan
+          </button>
           <input type="date" value="${hr}" onchange="tampilkanIsiDashboardOwner(this.value)"
             style="background:#0f172a; border:1px solid #8b5cf6; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:bold; color:#ffffff; outline:none;" />
           <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕ Tutup</button>
@@ -1739,62 +1756,89 @@ async function bukaModalSetoranSales() {
 function konfirmasiTerimaSetoranSales(idBukti, sales, pelanggan, nominal, metode) {
   const waktu = waktuSekarang();
   const isOrderBaru = String(metode || '').toUpperCase().includes('ORDER BARU');
+  const isTunai = String(metode || '').toUpperCase().includes('TUNAI');
+  const nomBayar = Number(nominal || 0);
+  const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
 
   // Hanya potong piutang & tambah jurnal jika berasal dari pelunasan piutang lama (bukan tunai order baru)
-  if (!isOrderBaru) {
-    let sisaUang = Number(nominal || 0);
+  if (!isOrderBaru && nomBayar > 0) {
+    let sisaUang = nomBayar;
 
     // 1. Potong / lunasi nota piutang aktif di memori lokal (FIFO dari nota terlama)
     if (typeof daftarHutangPiutang !== 'undefined' && Array.isArray(daftarHutangPiutang)) {
       daftarHutangPiutang.forEach(hp => {
         if (sisaUang <= 0) return;
+        const namaPihak = String(hp.nama_pihak || hp.pihak || '').trim().toLowerCase();
         if (hp.jenis === 'PIUTANG' && hp.status !== 'LUNAS' &&
-            String(hp.pihak || '').trim().toLowerCase() === String(pelanggan).trim().toLowerCase()) {
+            namaPihak === String(pelanggan).trim().toLowerCase()) {
           const sisaNota = Number(hp.sisa || 0);
           if (sisaNota > 0) {
             const bayarNota = Math.min(sisaUang, sisaNota);
             hp.dibayar = Number(hp.dibayar || 0) + bayarNota;
             hp.sisa = Math.max(0, sisaNota - bayarNota);
-            hp.status = hp.sisa <= 0 ? 'LUNAS' : 'BELUM LUNAS';
+            hp.status = hp.sisa <= 0 ? 'LUNAS' : 'CICIL';
             sisaUang -= bayarNota;
           }
         }
       });
-      localStorage.setItem('pos_hutang_piutang', JSON.stringify(daftarHutangPiutang));
+      localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
     }
 
-    // 2. Kurangi juga sisa piutang di memori lokal daftarMember agar langsung sinkron
+    // 2. Kurangi sisa piutang di memori lokal daftarMember agar langsung sinkron
     if (typeof daftarMember !== 'undefined' && Array.isArray(daftarMember)) {
       const mbrLokal = daftarMember.find(m => String(m.nama || '').trim().toLowerCase() === String(pelanggan).trim().toLowerCase());
       if (mbrLokal) {
-        mbrLokal.sisaPiutang = Math.max(0, Number(mbrLokal.sisaPiutang || 0) - Number(nominal || 0));
+        mbrLokal.sisaPiutang = Math.max(0, Number(mbrLokal.sisaPiutang || 0) - nomBayar);
         localStorage.setItem('pos_member', JSON.stringify(daftarMember));
       }
     }
 
-    // 3. Catat masuk ke Jurnal Kas
+    // 3. Tambahkan ke kas masuk pelunasan piutang hari ini agar Tutup Shift akurat
+    if (isTunai) {
+      const keyPiutangHr = 'pos_piutang_masuk_' + waktu.slice(0, 10);
+      const lama = Number(localStorage.getItem(keyPiutangHr) || 0);
+      localStorage.setItem(keyPiutangHr, String(lama + nomBayar));
+    }
+
+    // 4. Catat ke Jurnal Umum (Debit Kas/Bank & Kredit Piutang Usaha sesuai header Google Sheets)
+    const noBukti = 'STR-' + (idBukti || waktu.replace(/[-: ]/g, '').slice(4));
+    const akunKas = isTunai ? ['1-101', 'Kas Laci Tunai'] : ['1-102', 'Bank / QRIS'];
+    const ketJurnal = `Setoran Piutang ${pelanggan} via Sales ${sales} (${idBukti}) [${namaKasir}]`;
+
     antreanCloud.push({
       tabel: 'Jurnal',
-      waktu,
-      keterangan: `Setoran Piutang ${pelanggan} via Sales ${sales} (${idBukti})`,
-      akun: String(metode).includes('TUNAI') ? 'Kas Laci' : 'Bank / QRIS',
-      debit: nominal,
+      tanggal: waktu,
+      no_bukti: noBukti,
+      keterangan: ketJurnal,
+      kode_akun: akunKas[0],
+      nama_akun: akunKas[1],
+      debit: nomBayar,
       kredit: 0
+    });
+    antreanCloud.push({
+      tabel: 'Jurnal',
+      tanggal: waktu,
+      no_bukti: noBukti,
+      keterangan: ketJurnal,
+      kode_akun: '1-103',
+      nama_akun: 'Piutang Usaha',
+      debit: 0,
+      kredit: nomBayar
     });
   }
 
-  // 4. Tandai bukti setoran sales SUDAH DISETOR di Google Sheets
+  // 5. Tandai bukti setoran sales SUDAH DISETOR di Google Sheets
   antreanCloud.push({
     tabel: 'TerimaSetoranSales',
     id_bukti: idBukti,
     pelanggan: isOrderBaru ? '' : pelanggan,
-    nominal: isOrderBaru ? 0 : nominal,
+    nominal: isOrderBaru ? 0 : nomBayar,
     waktu_setor: waktu
   });
 
   if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
   uploadAntreanCloud(false);
-  tampilToast(`✅ Setoran ${fmtRp(nominal)} dari ${sales} berhasil diterima!`);
+  tampilToast(`✅ Setoran ${fmtRp(nomBayar)} dari ${sales} berhasil diterima!`);
   setTimeout(() => bukaModalSetoranSales(), 800);
 }
 
@@ -1857,4 +1901,172 @@ async function bukaModalKunjunganSales() {
     const box = document.getElementById('boxListKunjunganSales');
     if (box) box.innerHTML = '<div style="text-align:center; color:#fb7185; font-size:12px; padding:20px 0;">⚠️ Gagal memuat laporan kunjungan.</div>';
   }
+}
+// === LAPORAN LABA RUGI BULANAN & EKSPOR CSV (EXCEL) ===
+async function bukaModalLabaRugiBulanan(bulanPilih) {
+  const bln = bulanPilih || waktuSekarang().slice(0, 7); // YYYY-MM
+  window.__dataLabaRugiBulanan = null;
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #10b981; border-radius:18px; width:95%; max-width:760px; max-height:88dvh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc; overflow:hidden;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px; gap:8px; flex-wrap:wrap; flex-shrink:0;">
+        <div>
+          <h3 style="font-size:17px; font-weight:800; color:#34d399;">📑 Laporan Laba Rugi Bulanan</h3>
+          <div style="font-size:11px; color:#94a3b8;">Rekap omzet, HPP modal, dan biaya operasional dari Google Sheets.</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="month" id="inpBulanLabaRugi" value="${bln}" onchange="bukaModalLabaRugiBulanan(this.value)"
+            style="background:#0f172a; border:1px solid #10b981; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:bold; color:#ffffff; outline:none;" />
+          <button onclick="tampilkanIsiDashboardOwner()" style="background:#475569; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">← Kembali</button>
+        </div>
+      </div>
+
+      <div id="boxIsiLabaRugi" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:12px;">
+        <div style="text-align:center; color:#38bdf8; padding:32px; font-size:13px;">⏳ Menghitung laporan laba rugi bulan ${bln}...</div>
+      </div>
+
+      <div style="border-top:1px solid #334155; padding-top:10px; display:flex; justify-content:flex-end; gap:8px; flex-shrink:0;">
+        <button onclick="eksporCsvLabaRugiBulanan()" style="background:#059669; color:white; border:none; border-radius:10px; padding:10px 16px; font-weight:800; font-size:13px; cursor:pointer;">
+          📥 Download Excel / CSV (.csv)
+        </button>
+      </div>
+    </div>
+  `);
+
+  try {
+    let data = null;
+    if (cloudURL && navigator.onLine) {
+      const txt = await httpGetText(`${cloudURL}?tabel=Laporan_Bulanan&bulan=${encodeURIComponent(bln)}`);
+      data = JSON.parse(txt);
+    } else {
+      // Cadangan perhitungan offline dari data lokal perangkat
+      const trxBln = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(bln));
+      const expBln = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu || '').startsWith(bln));
+      let totOmzet = 0, totHpp = 0, omzetTunai = 0, omzetQris = 0, omzetTempo = 0;
+      const harian = {};
+
+      trxBln.forEach(r => {
+        const tgl = String(r.waktu || '').slice(0, 10);
+        const omz = Number(r.total || 0);
+        const hpp = (r.items || []).reduce((a, b) => a + (Number(b.hargaModal || 0) * Number(b.qty || 0)), 0);
+        totOmzet += omz;
+        totHpp += Math.round(hpp);
+        if (String(r.metode).includes('TEMPO')) omzetTempo += omz;
+        else if (String(r.metode).includes('QRIS')) omzetQris += omz;
+        else omzetTunai += omz;
+
+        if (!harian[tgl]) harian[tgl] = { nota: 0, omzet: 0, hpp: 0, biaya: 0 };
+        harian[tgl].nota += 1;
+        harian[tgl].omzet += omz;
+        harian[tgl].hpp += Math.round(hpp);
+      });
+
+      const totBiaya = expBln.reduce((a, b) => {
+        const tgl = String(b.waktu || '').slice(0, 10);
+        const nom = Number(b.nominal || 0);
+        if (!harian[tgl]) harian[tgl] = { nota: 0, omzet: 0, hpp: 0, biaya: 0 };
+        harian[tgl].biaya += nom;
+        return a + nom;
+      }, 0);
+
+      data = {
+        bulan: bln, jmlNota: trxBln.length, totOmzet, omzetTunai, omzetQris, omzetTempo,
+        totHpp, totLabaKotor: totOmzet - totHpp, totBiaya,
+        labaBersih: (totOmzet - totHpp) - totBiaya, harian
+      };
+    }
+
+    window.__dataLabaRugiBulanan = data;
+    renderHasilLabaRugiBulanan(data);
+  } catch (e) {
+    const box = document.getElementById('boxIsiLabaRugi');
+    if (box) box.innerHTML = '<div style="text-align:center; color:#fb7185; padding:24px; font-size:13px;">⚠️ Gagal memuat laporan bulanan. Pastikan Kode.gs sudah diperbarui & di-deploy.</div>';
+  }
+}
+
+function renderHasilLabaRugiBulanan(d) {
+  const box = document.getElementById('boxIsiLabaRugi');
+  if (!box || !d) return;
+
+  const daftarTgl = Object.keys(d.harian || {}).sort();
+  const rowStyle = 'display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #1e293b; font-size:13px;';
+
+  box.innerHTML = `
+    <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:14px;">
+      <div style="font-size:12px; font-weight:800; color:#fbbf24; margin-bottom:8px;">RINGKASAN LABA RUGI • PERIODE ${escHtml(d.bulan)}</div>
+      <div style="${rowStyle}"><span>Total Penjualan Kotor (${d.jmlNota} Nota)</span><b style="color:#34d399;">${fmtRp(d.totOmzet)}</b></div>
+      <div style="font-size:11px; color:#94a3b8; padding:4px 0 8px 12px; border-bottom:1px solid #1e293b;">
+        • Tunai: ${fmtRp(d.omzetTunai)} &nbsp;|&nbsp; QRIS: ${fmtRp(d.omzetQris)} &nbsp;|&nbsp; Tempo: ${fmtRp(d.omzetTempo)}
+      </div>
+      <div style="${rowStyle}"><span>Harga Pokok Penjualan (Modal / HPP)</span><b style="color:#fb7185;">-${fmtRp(d.totHpp)}</b></div>
+      <div style="${rowStyle} background:#1e293b; padding:8px; border-radius:8px; margin:4px 0;">
+        <span style="font-weight:800;">LABA KOTOR</span><b style="color:#38bdf8;">${fmtRp(d.totLabaKotor)}</b>
+      </div>
+      <div style="${rowStyle}"><span>Total Biaya & Pengeluaran Operasional</span><b style="color:#fb7185;">-${fmtRp(d.totBiaya)}</b></div>
+      <div style="display:flex; justify-content:space-between; padding:10px; border-radius:10px; margin-top:6px; background:${d.labaBersih >= 0 ? 'rgba(16,185,129,0.18)' : 'rgba(244,63,94,0.18)'}; border:1px solid ${d.labaBersih >= 0 ? '#10b981' : '#f43f5e'}; font-size:15px;">
+        <span style="font-weight:800;">LABA BERSIH BULANAN</span>
+        <b style="color:${d.labaBersih >= 0 ? '#34d399' : '#fb7185'};">${fmtRp(d.labaBersih)}</b>
+      </div>
+    </div>
+
+    <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:12px;">
+      <div style="font-size:12px; font-weight:800; color:#a5b4fc; margin-bottom:8px;">RINCIAN HARIAN (${daftarTgl.length} Hari Aktif)</div>
+      ${daftarTgl.length === 0
+        ? '<div style="text-align:center; color:#64748b; font-size:12px; padding:16px;">Belum ada transaksi pada bulan ini.</div>'
+        : daftarTgl.map(tgl => {
+            const h = d.harian[tgl];
+            const bersihH = (h.omzet - h.hpp) - h.biaya;
+            return `
+              <div style="display:grid; grid-template-columns:105px 60px 1fr 1fr; gap:6px; align-items:center; font-size:11.5px; padding:6px 4px; border-bottom:1px solid #1e293b;">
+                <span style="font-weight:700; color:#e2e8f0;">${tgl}</span>
+                <span style="color:#94a3b8;">${h.nota} nota</span>
+                <span style="text-align:right; color:#34d399;">Omzet: ${fmtRp(h.omzet)}</span>
+                <span style="text-align:right; font-weight:800; color:${bersihH >= 0 ? '#38bdf8' : '#fb7185'};">Bersih: ${fmtRp(bersihH)}</span>
+              </div>
+            `;
+          }).join('')}
+    </div>
+  `;
+}
+
+function eksporCsvLabaRugiBulanan() {
+  const d = window.__dataLabaRugiBulanan;
+  if (!d) { tampilToast('⚠️ Data laporan belum siap diekspor.'); return; }
+
+  const baris = [
+    [`LAPORAN LABA RUGI BULANAN - ${namaToko}`],
+    [`Periode Bulan`, d.bulan],
+    [`Waktu Cetak`, waktuSekarang()],
+    [],
+    [`RINGKASAN LABA RUGI`, `NOMINAL (RP)`],
+    [`Total Penjualan Kotor (${d.jmlNota} Nota)`, d.totOmzet],
+    [`- Penjualan Tunai`, d.omzetTunai],
+    [`- Penjualan QRIS / Bank`, d.omzetQris],
+    [`- Penjualan Tempo / Piutang`, d.omzetTempo],
+    [`Harga Pokok Penjualan (Modal / HPP)`, -d.totHpp],
+    [`LABA KOTOR`, d.totLabaKotor],
+    [`Total Biaya & Pengeluaran Operasional`, -d.totBiaya],
+    [`LABA BERSIH BULANAN`, d.labaBersih],
+    [],
+    [`RINCIAN PER TANGGAL`],
+    [`Tanggal`, `Jumlah Nota`, `Omzet Penjualan`, `Modal (HPP)`, `Laba Kotor`, `Biaya Operasional`, `Laba Bersih`]
+  ];
+
+  Object.keys(d.harian || {}).sort().forEach(tgl => {
+    const h = d.harian[tgl];
+    const lk = h.omzet - h.hpp;
+    const lb = lk - h.biaya;
+    baris.push([tgl, h.nota, h.omzet, h.hpp, lk, h.biaya, lb]);
+  });
+
+  // Gunakan pemisah titik koma (;) + BOM UTF-8 agar otomatis rapi menjadi kolom di Excel Indonesia
+  const csvContent = '\uFEFF' + baris.map(r => r.join(';')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Laporan_Laba_Rugi_${d.bulan}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  tampilToast(`✅ File Laporan_Laba_Rugi_${d.bulan}.csv berhasil diunduh!`);
 }

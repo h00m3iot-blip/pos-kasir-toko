@@ -107,6 +107,20 @@ function pilihMemberKeranjang() {
 
 let poinTerpakaiAktif = 0;
 
+function pilihMemberKeranjang() {
+  const idx = Number(document.getElementById('selMemberAktif').value);
+  potonganPoinAktif = 0;
+  poinTerpakaiAktif = 0;
+  const box = document.getElementById('boxInfoPoin');
+  if (idx >= 0 && daftarMember[idx]) {
+    box.classList.remove('hidden');
+    document.getElementById('lblPoinMember').textContent = `Poin: ${daftarMember[idx].poin} (1 Poin = ${fmtRp(sysCfg.nilaiTukarPoin)})`;
+  } else {
+    box.classList.add('hidden');
+  }
+  hitungUlangSemuaHarga();
+}
+
 function tukarPoinDiskon() {
   const idx = Number(document.getElementById('selMemberAktif').value);
   if (idx < 0 || !daftarMember[idx]) {
@@ -114,23 +128,41 @@ function tukarPoinDiskon() {
     return;
   }
 
+  // Jika sudah ditukar, klik ulang untuk membatalkan tukar poin
+  if (potonganPoinAktif > 0) {
+    potonganPoinAktif = 0;
+    poinTerpakaiAktif = 0;
+    tampilToast('↩️ Penukaran poin dibatalkan.');
+    renderKeranjang();
+    return;
+  }
+
+  const totalKotor = keranjang.reduce((a, b) => a + Number(b.subtotal || 0), 0);
+  if (totalKotor <= 0) {
+    tampilToast('Masukkan barang ke keranjang dulu sebelum menukar poin!');
+    return;
+  }
+
   const saldoPoin = Number(daftarMember[idx].poin || 0);
   const kelipatan = Math.max(1, Number(sysCfg.minTukarPoin || 50));
+  const nilaiPerPoin = Math.max(1, Number(sysCfg.nilaiTukarPoin || 100));
 
   if (saldoPoin < kelipatan) {
     tampilToast(`Poin belum cukup! Minimal penukaran adalah ${kelipatan} poin (Saldo: ${saldoPoin} poin).`);
     return;
   }
 
-  // Hitung berapa paket kelipatan yang bisa ditukar (misal saldo 120 poin, kelipatan 50 -> tukar 100 poin, sisa 20 poin)
-  const paketTukar = Math.floor(saldoPoin / kelipatan);
-  poinTerpakaiAktif = paketTukar * kelipatan;
-  potonganPoinAktif = poinTerpakaiAktif * Number(sysCfg.nilaiTukarPoin || 100);
+  // Batasi penukaran maksimal sesuai total belanja agar sisa poin member tidak hangus
+  const maxPaketSaldo = Math.floor(saldoPoin / kelipatan);
+  const maxPaketBelanja = Math.floor(totalKotor / (kelipatan * nilaiPerPoin));
+  const paketTukar = Math.min(maxPaketSaldo, Math.max(1, maxPaketBelanja));
 
-  tampilToast(`✅ Tukar ${poinTerpakaiAktif} poin = Diskon ${fmtRp(potonganPoinAktif)} (Sisa poin nanti: ${saldoPoin - poinTerpakaiAktif})`);
+  poinTerpakaiAktif = paketTukar * kelipatan;
+  potonganPoinAktif = Math.min(totalKotor, poinTerpakaiAktif * nilaiPerPoin);
+
+  tampilToast(`✅ Tukar ${poinTerpakaiAktif} poin = Diskon ${fmtRp(potonganPoinAktif)} (Klik lagi untuk batal)`);
   renderKeranjang();
 }
-
 
 function hitungHargaItem(prod, qty) {
   const idxM = Number(document.getElementById('selMemberAktif').value);
@@ -143,12 +175,12 @@ function tambahKeKeranjang(barcode) {
   if (!prod) return;
   const ada = keranjang.find(k => k.barcode === barcode);
   if (ada) {
-    ada.qty += 1;
+    ada.qty = Number((ada.qty + 1).toFixed(3));
     ada.hargaSatuan = hitungHargaItem(prod, ada.qty);
-    ada.subtotal = Math.round((ada.qty * ada.hargaSatuan) / 100) * 100;
+    ada.subtotal = Math.round(ada.qty * ada.hargaSatuan);
   } else {
     const hrg = hitungHargaItem(prod, 1);
-    keranjang.push({ barcode: prod.barcode, nama: prod.nama, qty: 1, hargaSatuan: hrg, hargaModal: prod.beli, subtotal: hrg });
+    keranjang.push({ barcode: prod.barcode, nama: prod.nama, qty: 1, hargaSatuan: hrg, hargaModal: prod.beli, subtotal: Math.round(hrg) });
   }
   renderKeranjang();
 }
@@ -156,7 +188,10 @@ function tambahKeKeranjang(barcode) {
 function hitungUlangSemuaHarga() {
   keranjang.forEach(it => {
     const p = daftarProduk.find(x => x.barcode === it.barcode);
-    if (p) { it.hargaSatuan = hitungHargaItem(p, it.qty); it.subtotal = Math.round((it.qty * it.hargaSatuan) / 100) * 100; }
+    if (p) {
+      it.hargaSatuan = hitungHargaItem(p, it.qty);
+      it.subtotal = Math.round(it.qty * it.hargaSatuan);
+    }
   });
   renderKeranjang();
 }
@@ -167,13 +202,23 @@ function ubahQty(idx, delta) {
   if (it.qty + delta > 0) {
     it.qty = Number((it.qty + delta).toFixed(3));
     if (p) it.hargaSatuan = hitungHargaItem(p, it.qty);
-    it.subtotal = Math.round((it.qty * it.hargaSatuan) / 100) * 100;
-  } else keranjang.splice(idx, 1);
+    it.subtotal = Math.round(it.qty * it.hargaSatuan);
+  } else {
+    keranjang.splice(idx, 1);
+  }
+  if (keranjang.length === 0) {
+    potonganPoinAktif = 0;
+    poinTerpakaiAktif = 0;
+  }
   renderKeranjang();
 }
 
 function hitungTotalAkhirKeranjang() {
-  const kotor = keranjang.reduce((a, b) => a + b.subtotal, 0);
+  const kotor = keranjang.reduce((a, b) => a + Number(b.subtotal || 0), 0);
+  // Pastikan potongan poin tidak pernah melebihi subtotal kotor jika item dihapus sebagian
+  if (potonganPoinAktif > kotor) {
+    potonganPoinAktif = kotor;
+  }
   return terapkanPembulatan(Math.max(0, kotor - potonganPoinAktif));
 }
 
@@ -187,7 +232,7 @@ function renderKeranjang() {
       <div class="flex items-center gap-1 shrink-0">
         <button onclick="ubahQty(${idx}, -1)" class="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold">-</button>
         <button onclick="ubahQty(${idx}, 1)" class="w-8 h-8 rounded-lg bg-sky-600 hover:bg-sky-500 font-bold">+</button>
-        <button onclick="keranjang.splice(${idx}, 1); renderKeranjang();" class="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 font-bold">✕</button>
+        <button onclick="keranjang.splice(${idx}, 1); if(keranjang.length===0){potonganPoinAktif=0;poinTerpakaiAktif=0;} renderKeranjang();" class="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 font-bold">✕</button>
       </div>
     </div>
   `).join('');
@@ -244,13 +289,24 @@ function bukaEditItem(idx) {
 function simpanEditItem(idx) {
   const it = keranjang[idx];
   const hrgBaru = Number(document.getElementById('edtHarga').value);
-  if (hrgBaru > 0 && it.hargaModal > 0 && hrgBaru < it.hargaModal) { tampilToast(`DITOLAK! Harga jual < modal (${fmtRp(it.hargaModal)})`); return; }
+  if (hrgBaru > 0 && it.hargaModal > 0 && hrgBaru < it.hargaModal) {
+    tampilToast(`DITOLAK! Harga jual < modal (${fmtRp(it.hargaModal)})`);
+    return;
+  }
   if (hrgBaru > 0) it.hargaSatuan = hrgBaru;
   const nom = Number(document.getElementById('edtNominal').value);
-  if (nom > 0 && it.hargaSatuan > 0) { it.qty = Number((nom / it.hargaSatuan).toFixed(3)); it.subtotal = nom; }
-  else { const q = Number(document.getElementById('edtQty').value); if (q > 0) it.qty = q; it.subtotal = Math.round((it.qty * it.hargaSatuan) / 100) * 100; }
-  tutupModal(); renderKeranjang();
+  if (nom > 0 && it.hargaSatuan > 0) {
+    it.qty = Number((nom / it.hargaSatuan).toFixed(3));
+    it.subtotal = Math.round(nom);
+  } else {
+    const q = Number(document.getElementById('edtQty').value);
+    if (q > 0) it.qty = q;
+    it.subtotal = Math.round(it.qty * it.hargaSatuan);
+  }
+  tutupModal();
+  renderKeranjang();
 }
+
 function updateHoldBadge() {
   const el = document.getElementById('lblHoldCount');
   const btn = document.getElementById('btnHoldKasir');
@@ -357,19 +413,20 @@ async function bukaScannerKamera() {
     return;
   }
 
-  tampilkanModalHTML(`
-    <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:16px; width:92%; max-width:440px; padding:16px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
+  // Tampilkan jendela kamera ramping di bagian paling atas layar (tidak menutupi keranjang)
+  document.getElementById('modalContainer').innerHTML = `
+    <div style="position:fixed; top:8px; left:50%; transform:translateX(-50%); width:94%; max-width:420px; background:#1e293b; border:2px solid #38bdf8; border-radius:16px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; color:#f8fafc; z-index:60; box-shadow:0 12px 30px rgba(0,0,0,0.75);">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="font-size:15px; font-weight:800; color:#7dd3fc;">📷 Arahkan Kamera ke Barcode</h3>
-        <button onclick="tutupScannerKamera()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:5px 11px; font-weight:bold;">✕ Tutup</button>
+        <span style="font-size:13px; font-weight:800; color:#7dd3fc;">📷 Scan Barcode (Arahkan ke Garis Merah)</span>
+        <button onclick="tutupScannerKamera()" style="background:#dc2626; color:white; border:none; border-radius:7px; padding:3px 9px; font-weight:bold; font-size:12px;">✕ Tutup</button>
       </div>
-      <div style="position:relative; width:100%; height:240px; background:#000; border-radius:12px; overflow:hidden;">
+      <div style="position:relative; width:100%; height:125px; background:#000; border-radius:10px; overflow:hidden;">
         <video id="vidScannerBarcode" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
-        <div style="position:absolute; top:50%; left:10%; right:10%; height:2px; background:#ef4444; box-shadow:0 0 8px #ef4444;"></div>
+        <div style="position:absolute; top:50%; left:8%; right:8%; height:2px; background:#ef4444; box-shadow:0 0 8px #ef4444;"></div>
       </div>
-      <p id="lblStatusScan" style="font-size:12px; color:#94a3b8; text-align:center;">Menyalakan kamera belakang...</p>
+      <p id="lblStatusScan" style="font-size:11px; color:#94a3b8; text-align:center; margin:0;">Menyalakan kamera belakang...</p>
     </div>
-  `);
+  `;
 
   try {
     streamKameraAktif = await navigator.mediaDevices.getUserMedia({
@@ -399,7 +456,6 @@ async function bukaScannerKamera() {
             jedaScan = true;
             tambahKeKeranjang(prod.barcode);
             tampilToast(`✅ Terpindai: ${prod.nama}`);
-            // Bunyi beep singkat
             try {
               const c = new (window.AudioContext || window.webkitAudioContext)();
               const o = c.createOscillator(); o.frequency.value = 1200;
@@ -416,6 +472,7 @@ async function bukaScannerKamera() {
     document.getElementById('lblStatusScan').textContent = 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser.';
   }
 }
+
 // === PENGATUR TATA LETAK OTOMATIS (SAFARI, CHROME, HP PORTRAIT & LANDSCAPE) ===
 function sesuaikanTataLetakLayar() {
   const mainEl = document.querySelector('main');

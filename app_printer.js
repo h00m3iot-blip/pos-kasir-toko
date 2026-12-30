@@ -601,17 +601,27 @@ function bukaDialogCetakLabel(idxProduk) {
   const svgBarcode = buatSvgCode128(p.barcode);
 
   tampilkanModalHTML(`
-    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:92%; max-width:380px; max-height:82dvh; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:92%; max-width:380px; max-height:85dvh; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
         <h3 style="font-size:15px; font-weight:800; color:#fcd34d;">🏷️ Cetak Label Harga & Barcode</h3>
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
-      <div style="background:#ffffff; color:#000000; border-radius:8px; padding:12px; font-family:'Courier New', monospace; text-align:center; border:2px dashed #64748b;">
-        <div style="font-size:13px; font-weight:900; text-transform:uppercase;">${escHtml(p.nama)}</div>
-        <div style="font-size:20px; font-weight:900; margin:2px 0;">${fmtRp(p.jual)}</div>
-        <div style="font-size:11px;">per ${escHtml(p.satuan)}</div>
-        ${Number(p.grosir || 0) > 0 ? `<div style="font-size:11px; font-weight:bold; margin-top:2px;">Grosir: ${fmtRp(p.grosir)} (Min ${p.minGrosir})</div>` : ''}
-        <div id="svgPreviewBarcodeLabel" style="margin-top:6px; display:flex; justify-content:center;">${svgBarcode}</div>
+
+      <div>
+        <label style="font-size:12px; color:#cbd5e1;">Pilih Ukuran Label:</label>
+        <select id="selUkuranLabel" onchange="ubahPreviewUkuranLabel()"
+          style="width:100%; background:#0f172a; border:1px solid #f59e0b; border-radius:10px; padding:8px 10px; font-size:13px; font-weight:bold; color:#fbbf24; margin-top:4px; outline:none;">
+          <option value="MINI">📌 Versi Kecil / Tempel Produk (Hemat Stiker)</option>
+          <option value="BESAR">🏪 Label Rak Besar (Harga Jumbo + Grosir)</option>
+        </select>
+      </div>
+
+      <div id="boxPreviewLabel" style="background:#ffffff; color:#000000; border-radius:8px; padding:8px 10px; font-family:'Courier New', monospace; text-align:center; border:2px dashed #64748b; max-width:220px; margin:0 auto; width:100%;">
+        <div id="prevNamaLabel" style="font-size:11px; font-weight:800; text-transform:uppercase;">${escHtml(p.nama)}</div>
+        <div id="prevHargaLabel" style="font-size:13px; font-weight:900; margin:1px 0;">${fmtRp(p.jual)}</div>
+        <div id="prevSatuanLabel" style="font-size:10px; display:none;">per ${escHtml(p.satuan)}</div>
+        <div id="prevGrosirLabel" style="font-size:10px; font-weight:bold; margin-top:2px; display:none;">${Number(p.grosir || 0) > 0 ? `Grosir: ${fmtRp(p.grosir)} (Min ${p.minGrosir})` : ''}</div>
+        <div id="svgPreviewBarcodeLabel" style="margin-top:4px; display:flex; justify-content:center; transform:scaleY(0.7); transform-origin:top;">${svgBarcode}</div>
       </div>
 
       <div>
@@ -626,41 +636,83 @@ function bukaDialogCetakLabel(idxProduk) {
     </div>
   `);
 }
+
+function ubahPreviewUkuranLabel() {
+  const mode = document.getElementById('selUkuranLabel')?.value || 'MINI';
+  const box = document.getElementById('boxPreviewLabel');
+  const nama = document.getElementById('prevNamaLabel');
+  const harga = document.getElementById('prevHargaLabel');
+  const sat = document.getElementById('prevSatuanLabel');
+  const grosir = document.getElementById('prevGrosirLabel');
+  const svg = document.getElementById('svgPreviewBarcodeLabel');
+
+  if (mode === 'MINI') {
+    if (box) { box.style.maxWidth = '220px'; box.style.padding = '8px 10px'; }
+    if (nama) nama.style.fontSize = '11px';
+    if (harga) harga.style.fontSize = '13px';
+    if (sat) sat.style.display = 'none';
+    if (grosir) grosir.style.display = 'none';
+    if (svg) svg.style.transform = 'scaleY(0.7)';
+  } else {
+    if (box) { box.style.maxWidth = '100%'; box.style.padding = '12px'; }
+    if (nama) nama.style.fontSize = '13px';
+    if (harga) harga.style.fontSize = '20px';
+    if (sat) sat.style.display = 'block';
+    if (grosir && grosir.textContent) grosir.style.display = 'block';
+    if (svg) svg.style.transform = 'scaleY(1)';
+  }
+}
+
 async function eksekusiCetakLabel(idxProduk) {
   const p = daftarProduk[idxProduk];
   if (!p) return;
+  const mode = document.getElementById('selUkuranLabel')?.value || 'MINI';
+  const isMini = (mode === 'MINI');
   const jml = Math.max(1, Math.min(50, Number(document.getElementById('inpJmlLabelCetak')?.value || 1)));
   const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
-  const garis = '='.repeat(32);
+  const garis = isMini ? '-'.repeat(32) : '='.repeat(32);
 
-  // Perintah ESC/POS CODE128 untuk chip printer thermal 58mm
+  // Perintah ESC/POS CODE128 (Tinggi 28 dots untuk Versi Kecil, 52 dots untuk Rak Besar)
   const kodeStr = String(p.barcode || '0000').replace(/[^\x20-\x7E]/g, '').slice(0, 24);
   const kodeBytes = teksKeByte(kodeStr);
   const dataCode128 = [0x7B, 0x42].concat(kodeBytes);
   const cmdBarcodeEscPos = [
-    0x1D, 0x68, 52,                  // Tinggi garis barcode (52 dots)
-    0x1D, 0x77, 2,                   // Lebar batang barcode (2 = pas 58mm)
-    0x1D, 0x48, 2,                   // Tampilkan teks kode di bawah garis
-    0x1D, 0x6B, 73, dataCode128.length // GS k 73 (CODE128) + panjang data
+    0x1D, 0x68, isMini ? 28 : 52,
+    0x1D, 0x77, 2,
+    0x1D, 0x48, 2,
+    0x1D, 0x6B, 73, dataCode128.length
   ].concat(dataCode128);
 
   let semuaBytes = [0x1B, 0x40];
   for (let k = 0; k < jml; k++) {
-    const namaBaris = String(p.nama || '').toUpperCase().slice(0, 32) + '\n';
-    const hargaBesar = rp(p.jual) + '\n';
-    const satuanBaris = `per ${p.satuan}\n`;
-    const infoGrosir = Number(p.grosir || 0) > 0 ? `Grosir: ${rp(p.grosir)} (Min ${p.minGrosir})\n` : '';
+    if (isMini) {
+      const namaMini = String(p.nama || '').toUpperCase().slice(0, 32) + '\n';
+      const hargaMini = `${rp(p.jual)} /${p.satuan}\n`;
+      semuaBytes = semuaBytes.concat(
+        [0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01],
+        teksKeByte(namaMini),
+        teksKeByte(hargaMini),
+        [0x1B, 0x45, 0x00],
+        cmdBarcodeEscPos,
+        teksKeByte(`\n${garis}\n`)
+      );
+    } else {
+      const namaBaris = String(p.nama || '').toUpperCase().slice(0, 32) + '\n';
+      const hargaBesar = rp(p.jual) + '\n';
+      const satuanBaris = `per ${p.satuan}\n`;
+      const infoGrosir = Number(p.grosir || 0) > 0 ? `Grosir: ${rp(p.grosir)} (Min ${p.minGrosir})\n` : '';
 
-    semuaBytes = semuaBytes.concat(
-      [0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01],
-      teksKeByte(namaBaris),
-      [0x1D, 0x21, 0x11],
-      teksKeByte(hargaBesar),
-      [0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00],
-      teksKeByte(satuanBaris + infoGrosir),
-      cmdBarcodeEscPos,
-      teksKeByte(`\n${garis}\n\n`)
-    );
+      semuaBytes = semuaBytes.concat(
+        [0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01],
+        teksKeByte(namaBaris),
+        [0x1D, 0x21, 0x11],
+        teksKeByte(hargaBesar),
+        [0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00],
+        teksKeByte(satuanBaris + infoGrosir),
+        cmdBarcodeEscPos,
+        teksKeByte(`\n${garis}\n\n`)
+      );
+    }
   }
   semuaBytes.push(0x1B, 0x64, Number(sysCfg.feedStruk || 3));
 
@@ -679,7 +731,7 @@ async function eksekusiCetakLabel(idxProduk) {
   const s = bacaPrinterTersimpan();
   if (BT && s && s.address) {
     await kirimKePrinter(semuaBytes);
-    tampilToast(`🏷️ ${jml} label & barcode tercetak!`);
+    tampilToast(`🏷️ ${jml} label (${mode}) tercetak!`);
     return;
   }
 
@@ -688,7 +740,7 @@ async function eksekusiCetakLabel(idxProduk) {
     const writer = portSerialLaptop.writable.getWriter();
     await writer.write(new Uint8Array(semuaBytes));
     writer.releaseLock();
-    tampilToast(`🏷️ ${jml} label & barcode terkirim ke Bluetooth Laptop!`);
+    tampilToast(`🏷️ ${jml} label (${mode}) terkirim ke Bluetooth Laptop!`);
     return;
   }
 
@@ -697,7 +749,7 @@ async function eksekusiCetakLabel(idxProduk) {
     let binStr = '';
     for (let i = 0; i < semuaBytes.length; i++) binStr += String.fromCharCode(semuaBytes[i]);
     window.location.href = `intent:base64,${btoa(binStr)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-    tampilToast(`🏷️ Mencetak ${jml} label & barcode via RawBT...`);
+    tampilToast(`🏷️ Mencetak ${jml} label (${mode}) via RawBT...`);
     return;
   }
 
@@ -706,15 +758,230 @@ async function eksekusiCetakLabel(idxProduk) {
   if (box) {
     let htmlAll = '';
     for (let k = 0; k < jml; k++) {
-      htmlAll += `<div style="text-align:center; border-bottom:1px dashed #000; padding:6px 0; margin-bottom:6px; font-family:'Courier New',monospace;">
-        <div style="font-weight:bold; font-size:12px;">${escHtml(p.nama)}</div>
-        <div style="font-weight:900; font-size:16px; margin:2px 0;">${escHtml(rp(p.jual))}</div>
-        <div style="font-size:11px;">per ${escHtml(p.satuan)}</div>
-        ${Number(p.grosir || 0) > 0 ? `<div style="font-size:11px;">Grosir: ${escHtml(rp(p.grosir))} (Min ${p.minGrosir})</div>` : ''}
-        <div style="margin-top:4px; display:flex; justify-content:center;">${svgHtml}</div>
+      htmlAll += `<div style="text-align:center; border-bottom:1px dashed #000; padding:${isMini ? '3px' : '6px'} 0; margin-bottom:${isMini ? '3px' : '6px'}; font-family:'Courier New',monospace;">
+        <div style="font-weight:bold; font-size:${isMini ? '10px' : '12px'};">${escHtml(p.nama)}</div>
+        <div style="font-weight:900; font-size:${isMini ? '12px' : '16px'}; margin:1px 0;">${escHtml(rp(p.jual))} ${isMini ? '/' + escHtml(p.satuan) : ''}</div>
+        ${!isMini ? `<div style="font-size:11px;">per ${escHtml(p.satuan)}</div>` : ''}
+        ${!isMini && Number(p.grosir || 0) > 0 ? `<div style="font-size:11px;">Grosir: ${escHtml(rp(p.grosir))} (Min ${p.minGrosir})</div>` : ''}
+        <div style="margin-top:2px; display:flex; justify-content:center; ${isMini ? 'transform:scaleY(0.7);' : ''}">${svgHtml}</div>
       </div>`;
     }
     box.innerHTML = htmlAll;
+    window.print();
+  }
+}
+// === FITUR CETAK LABEL HARGA & BARCODE BANYAK PRODUK SEKALIGUS ===
+function bukaModalCetakLabelMassal() {
+  window.__antreanLabelMassal = {}; // { indexProduk: jumlahLembar }
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:18px; width:95%; max-width:680px; max-height:86dvh; display:flex; flex-direction:column; padding:16px; gap:10px; color:#f8fafc; overflow:hidden;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; flex-shrink:0;">
+        <div>
+          <h3 style="font-size:16px; font-weight:800; color:#fcd34d;">🏷️ Cetak Barcode Banyak Produk Sekaligus</h3>
+          <div style="font-size:11px; color:#94a3b8;">Atur jumlah lembar per produk lalu cetak sekaligus dalam satu antrean.</div>
+        </div>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 190px; gap:8px; flex-shrink:0;">
+        <input id="inpCariLabelMassal" type="text" placeholder="🔍 Cari nama produk atau barcode..." oninput="renderListLabelMassal()"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none;" />
+        <select id="selUkuranLabelMassal"
+          style="width:100%; background:#0f172a; border:1px solid #f59e0b; border-radius:10px; padding:8px; font-size:12px; font-weight:bold; color:#fbbf24; outline:none;">
+          <option value="MINI">📌 Versi Kecil (Tempel)</option>
+          <option value="BESAR">🏪 Label Rak Besar</option>
+        </select>
+      </div>
+
+      <div id="boxListLabelMassal" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:6px; min-height:120px;"></div>
+
+      <div style="border-top:1px solid #334155; padding-top:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-shrink:0;">
+        <div style="font-size:12px; color:#cbd5e1;">
+          Terpilih: <b id="lblTotalProdukMassal" style="color:#38bdf8;">0 produk</b> • Total: <b id="lblTotalLembarMassal" style="color:#fbbf24;">0 lembar</b>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="window.__antreanLabelMassal={}; renderListLabelMassal();"
+            style="background:#475569; color:white; border:none; border-radius:10px; padding:10px 12px; font-weight:bold; font-size:12px; cursor:pointer;">Reset</button>
+          <button type="button" onclick="eksekusiCetakLabelMassal()"
+            style="background:#d97706; color:white; border:none; border-radius:10px; padding:10px 16px; font-weight:800; font-size:13px; cursor:pointer;">
+            🖨️ CETAK SEMUA
+          </button>
+        </div>
+      </div>
+    </div>
+  `);
+  renderListLabelMassal();
+}
+
+function renderListLabelMassal() {
+  const box = document.getElementById('boxListLabelMassal');
+  if (!box) return;
+  const q = (document.getElementById('inpCariLabelMassal')?.value || '').toLowerCase().trim();
+  const dataAntrean = window.__antreanLabelMassal || {};
+
+  // Urutkan agar produk yang sudah dipilih (>0) selalu tampil paling atas
+  const hasil = daftarProduk
+    .map((p, i) => ({ p, i, jml: Number(dataAntrean[i] || 0) }))
+    .filter(({ p, jml }) => jml > 0 || !q || p.nama.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q))
+    .sort((a, b) => (b.jml > 0 ? 1 : 0) - (a.jml > 0 ? 1 : 0))
+    .slice(0, 60);
+
+  box.innerHTML = hasil.map(({ p, i, jml }) => `
+    <div style="background:#0f172a; border:1px solid ${jml > 0 ? '#f59e0b' : '#334155'}; border-radius:10px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <div style="min-w-0; flex:1;">
+        <div style="font-weight:700; font-size:13px; color:#ffffff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(p.nama)}</div>
+        <div style="font-size:11px; color:#94a3b8;">${escHtml(p.barcode)} • <span style="color:#34d399; font-weight:bold;">${fmtRp(p.jual)}</span> /${escHtml(p.satuan)}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+        <button type="button" onclick="ubahQtyLabelMassal(${i}, -1)"
+          style="background:#dc2626; color:white; border:none; width:28px; height:28px; border-radius:7px; font-weight:800; cursor:pointer;">-</button>
+        <input type="number" min="0" max="50" value="${jml}" onchange="setQtyLabelMassal(${i}, this.value)"
+          style="width:46px; text-align:center; background:#1e293b; border:1px solid #475569; border-radius:7px; padding:4px; font-weight:800; color:#fbbf24; font-size:12px;" />
+        <button type="button" onclick="ubahQtyLabelMassal(${i}, 1)"
+          style="background:#0284c7; color:white; border:none; width:28px; height:28px; border-radius:7px; font-weight:800; cursor:pointer;">+</button>
+      </div>
+    </div>
+  `).join('');
+
+  updateRingkasanLabelMassal();
+}
+
+function ubahQtyLabelMassal(idx, delta) {
+  const cur = Number((window.__antreanLabelMassal || {})[idx] || 0);
+  setQtyLabelMassal(idx, Math.max(0, Math.min(50, cur + delta)));
+}
+
+function setQtyLabelMassal(idx, val) {
+  const n = Math.max(0, Math.min(50, Math.round(Number(val || 0))));
+  if (!window.__antreanLabelMassal) window.__antreanLabelMassal = {};
+  if (n <= 0) delete window.__antreanLabelMassal[idx];
+  else window.__antreanLabelMassal[idx] = n;
+  renderListLabelMassal();
+}
+
+function updateRingkasanLabelMassal() {
+  const antrean = window.__antreanLabelMassal || {};
+  const keys = Object.keys(antrean);
+  const totLembar = keys.reduce((a, k) => a + Number(antrean[k] || 0), 0);
+  const elP = document.getElementById('lblTotalProdukMassal');
+  const elL = document.getElementById('lblTotalLembarMassal');
+  if (elP) elP.textContent = `${keys.length} produk`;
+  if (elL) elL.textContent = `${totLembar} lembar`;
+}
+async function eksekusiCetakLabelMassal() {
+  const antrean = window.__antreanLabelMassal || {};
+  const daftarIdx = Object.keys(antrean).map(Number).filter(i => daftarProduk[i] && antrean[i] > 0);
+  if (daftarIdx.length === 0) {
+    tampilToast('⚠️ Pilih minimal 1 produk & jumlah lembarnya!');
+    return;
+  }
+
+  const mode = document.getElementById('selUkuranLabelMassal')?.value || 'MINI';
+  const isMini = (mode === 'MINI');
+  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+  const garis = isMini ? '-'.repeat(32) : '='.repeat(32);
+
+  let semuaBytes = [0x1B, 0x40];
+  let htmlBrowserAll = '';
+  let totalLembar = 0;
+
+  daftarIdx.forEach(idx => {
+    const p = daftarProduk[idx];
+    const jml = antrean[idx];
+    totalLembar += jml;
+
+    const kodeStr = String(p.barcode || '0000').replace(/[^\x20-\x7E]/g, '').slice(0, 24);
+    const kodeBytes = teksKeByte(kodeStr);
+    const dataCode128 = [0x7B, 0x42].concat(kodeBytes);
+    const cmdBarcodeEscPos = [
+      0x1D, 0x68, isMini ? 28 : 52,
+      0x1D, 0x77, 2,
+      0x1D, 0x48, 2,
+      0x1D, 0x6B, 73, dataCode128.length
+    ].concat(dataCode128);
+
+    const svgHtml = buatSvgCode128(kodeStr);
+
+    for (let k = 0; k < jml; k++) {
+      if (isMini) {
+        const namaMini = String(p.nama || '').toUpperCase().slice(0, 32) + '\n';
+        const hargaMini = `${rp(p.jual)} /${p.satuan}\n`;
+        semuaBytes = semuaBytes.concat(
+          [0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01],
+          teksKeByte(namaMini),
+          teksKeByte(hargaMini),
+          [0x1B, 0x45, 0x00],
+          cmdBarcodeEscPos,
+          teksKeByte(`\n${garis}\n`)
+        );
+      } else {
+        const namaBaris = String(p.nama || '').toUpperCase().slice(0, 32) + '\n';
+        const hargaBesar = rp(p.jual) + '\n';
+        const satuanBaris = `per ${p.satuan}\n`;
+        const infoGrosir = Number(p.grosir || 0) > 0 ? `Grosir: ${rp(p.grosir)} (Min ${p.minGrosir})\n` : '';
+        semuaBytes = semuaBytes.concat(
+          [0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01],
+          teksKeByte(namaBaris),
+          [0x1D, 0x21, 0x11],
+          teksKeByte(hargaBesar),
+          [0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00],
+          teksKeByte(satuanBaris + infoGrosir),
+          cmdBarcodeEscPos,
+          teksKeByte(`\n${garis}\n\n`)
+        );
+      }
+
+      htmlBrowserAll += `<div style="text-align:center; border-bottom:1px dashed #000; padding:${isMini ? '3px' : '6px'} 0; margin-bottom:${isMini ? '3px' : '6px'}; font-family:'Courier New',monospace;">
+        <div style="font-weight:bold; font-size:${isMini ? '10px' : '12px'};">${escHtml(p.nama)}</div>
+        <div style="font-weight:900; font-size:${isMini ? '12px' : '16px'}; margin:1px 0;">${escHtml(rp(p.jual))} ${isMini ? '/' + escHtml(p.satuan) : ''}</div>
+        ${!isMini ? `<div style="font-size:11px;">per ${escHtml(p.satuan)}</div>` : ''}
+        ${!isMini && Number(p.grosir || 0) > 0 ? `<div style="font-size:11px;">Grosir: ${escHtml(rp(p.grosir))} (Min ${p.minGrosir})</div>` : ''}
+        <div style="margin-top:2px; display:flex; justify-content:center; ${isMini ? 'transform:scaleY(0.7);' : ''}">${svgHtml}</div>
+      </div>`;
+    }
+  });
+
+  semuaBytes.push(0x1B, 0x64, Number(sysCfg.feedStruk || 3));
+  tutupModal();
+
+  // Jalur 0: Print Server Wi-Fi
+  if (localStorage.getItem('pos_print_server_ip')) {
+    await kirimKePrintServerWifi(semuaBytes);
+    return;
+  }
+
+  // Jalur 1: Aplikasi Android (.apk)
+  const BT = pluginBluetooth();
+  const s = bacaPrinterTersimpan();
+  if (BT && s && s.address) {
+    await kirimKePrinter(semuaBytes);
+    tampilToast(`🏷️ ${totalLembar} label (${daftarIdx.length} produk) tercetak!`);
+    return;
+  }
+
+  // Jalur 2: Web Serial Laptop
+  if (portSerialLaptop && portSerialLaptop.writable) {
+    const writer = portSerialLaptop.writable.getWriter();
+    await writer.write(new Uint8Array(semuaBytes));
+    writer.releaseLock();
+    tampilToast(`🏷️ ${totalLembar} label terkirim ke Bluetooth Laptop!`);
+    return;
+  }
+
+  // Jalur 3: Browser HP Android via RawBT
+  if (/Android/i.test(navigator.userAgent)) {
+    let binStr = '';
+    for (let i = 0; i < semuaBytes.length; i++) binStr += String.fromCharCode(semuaBytes[i]);
+    window.location.href = `intent:base64,${btoa(binStr)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+    tampilToast(`🏷️ Mencetak ${totalLembar} label (${daftarIdx.length} produk) via RawBT...`);
+    return;
+  }
+
+  // Jalur 4: Browser Desktop / Safari
+  const box = document.getElementById('areaStrukPrint');
+  if (box) {
+    box.innerHTML = htmlBrowserAll;
     window.print();
   }
 }
