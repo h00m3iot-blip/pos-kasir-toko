@@ -296,37 +296,72 @@ function pulihkanFileBackupLokal(inputEl) {
 
 // Jalankan auto-backup setiap 2 menit secara otomatis di latar belakang
 setInterval(buatCadanganOtomatisLokal, 120000);
-let daftarKasir = JSON.parse(localStorage.getItem('pos_daftar_kasir') || '["Kasir 1","Kasir 2","Owner"]');
-let kasirAktif = localStorage.getItem('pos_kasir_aktif') || daftarKasir[0];
+
+let rawDaftarKasir = JSON.parse(localStorage.getItem('pos_daftar_kasir') || '["Kasir 1","Kasir 2","Owner"]');
+let daftarKasir = rawDaftarKasir.map(k =>
+  typeof k === 'string' ? { nama: k, status: 'AKTIF' } : { nama: k.nama, status: k.status || 'AKTIF' }
+);
+localStorage.setItem('pos_daftar_kasir', JSON.stringify(daftarKasir));
+
+let kasirAktif = localStorage.getItem('pos_kasir_aktif') || (daftarKasir.find(k => k.status === 'AKTIF')?.nama || daftarKasir[0]?.nama || 'Kasir 1');
 
 function bukaModalGantiKasir() {
   tampilkanModalHTML(`
-    <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:16px; width:92%; max-width:400px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+    <div style="background:#1e293b; border:2px solid #38bdf8; border-radius:16px; width:92%; max-width:420px; max-height:85dvh; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
         <h3 style="font-size:16px; font-weight:800; color:#7dd3fc;">👤 Pilih Kasir Bertugas</h3>
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        ${daftarKasir.map(nama => `
-          <button onclick="pilihKasirAktif('${escHtml(nama)}')"
-            style="background:${nama === kasirAktif ? '#0284c7' : '#0f172a'}; border:1px solid ${nama === kasirAktif ? '#38bdf8' : '#334155'}; border-radius:10px; padding:10px 14px; text-align:left; font-weight:bold; font-size:14px; color:white; cursor:pointer; display:flex; justify-content:space-between;">
-            <span>👤 ${escHtml(nama)}</span>
-            <span>${nama === kasirAktif ? '✅ Aktif' : 'Pilih'}</span>
-          </button>
-        `).join('')}
+      <div style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;">
+        ${daftarKasir.map((k, idx) => {
+          const isAktifBertugas = (k.nama === kasirAktif && k.status === 'AKTIF');
+          const isKeluar = (k.status === 'KELUAR');
+          return `
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button ${isKeluar ? 'disabled' : `onclick="pilihKasirAktif('${escHtml(k.nama)}')"`}
+                style="flex:1; background:${isAktifBertugas ? '#0284c7' : (isKeluar ? '#1e1b24' : '#0f172a')}; border:1px solid ${isAktifBertugas ? '#38bdf8' : (isKeluar ? '#7f1d1d' : '#334155')}; border-radius:10px; padding:10px 12px; text-align:left; font-weight:bold; font-size:13.5px; color:${isKeluar ? '#94a3b8' : 'white'}; cursor:${isKeluar ? 'not-allowed' : 'pointer'}; display:flex; justify-content:space-between; align-items:center; opacity:${isKeluar ? '0.75' : '1'};">
+                <span>👤 ${escHtml(k.nama)}</span>
+                ${isKeluar
+                  ? `<span style="background:#7f1d1d; color:#fecaca; font-size:10px; padding:2px 7px; border-radius:6px;">🚫 Sudah Keluar</span>`
+                  : (isAktifBertugas
+                      ? `<span style="background:#0369a1; color:#bae6fd; font-size:10.5px; padding:2px 7px; border-radius:6px;">✅ Bertugas</span>`
+                      : `<span style="color:#34d399; font-size:11px;">● Aktif (Pilih)</span>`
+                    )
+                }
+              </button>
+              ${k.nama !== 'Owner' ? `
+                <button onclick="bukaUbahStatusKasir(${idx})" title="Ubah Status Aktif / Keluar"
+                  style="background:#334155; color:#fbbf24; border:1px solid #475569; border-radius:10px; padding:10px 9px; font-size:11px; font-weight:bold; cursor:pointer; flex-shrink:0;">
+                  ${isKeluar ? '🔄' : '🚫'}
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
       </div>
 
-      <div style="border-top:1px solid #334155; padding-top:10px; display:flex; gap:6px;">
-        <input id="inpTambahKasirBaru" placeholder="Tambah nama kasir baru..."
-          style="flex:1; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px 10px; font-size:12px; color:white; outline:none;" />
-        <button onclick="tambahKasirBaru()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">+ Tambah</button>
+      <div style="border-top:1px solid #334155; padding-top:10px; display:flex; flex-direction:column; gap:6px;">
+        <div style="font-size:11px; color:#94a3b8;">Tambah Kasir Baru (Wajib PIN Owner):</div>
+        <div style="display:flex; gap:6px;">
+          <input id="inpTambahKasirBaru" placeholder="Nama kasir baru..."
+            style="flex:1; min-width:0; background:#0f172a; border:1px solid #475569; border-radius:8px; padding:8px 10px; font-size:12px; color:white; outline:none;" />
+          <input id="inpPinOwnerTambahKasir" type="password" inputmode="numeric" placeholder="PIN"
+            onkeydown="if(event.key==='Enter') tambahKasirBaru()"
+            style="width:68px; text-align:center; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:8px 6px; font-size:12px; color:#fbbf24; outline:none;" />
+          <button onclick="tambahKasirBaru()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">+ Tambah</button>
+        </div>
       </div>
     </div>
   `);
 }
 
 function pilihKasirAktif(nama) {
+  const cek = daftarKasir.find(k => k.nama === nama);
+  if (!cek || cek.status === 'KELUAR') {
+    tampilToast('⛔ Kasir berstatus Sudah Keluar tidak bisa dipilih!');
+    return;
+  }
   kasirAktif = nama;
   localStorage.setItem('pos_kasir_aktif', kasirAktif);
   const lbl = document.getElementById('lblKasirAktif');
@@ -336,12 +371,62 @@ function pilihKasirAktif(nama) {
 }
 
 function tambahKasirBaru() {
-  const inp = document.getElementById('inpTambahKasirBaru');
-  const val = (inp?.value || '').trim();
-  if (!val) return;
-  if (!daftarKasir.includes(val)) {
-    daftarKasir.push(val);
-    localStorage.setItem('pos_daftar_kasir', JSON.stringify(daftarKasir));
+  const val = (document.getElementById('inpTambahKasirBaru')?.value || '').trim();
+  const pinIn = (document.getElementById('inpPinOwnerTambahKasir')?.value || '').trim();
+  if (!val) { tampilToast('Isi nama kasir baru!'); return; }
+  if (pinIn !== pinOwner) { tampilToast('⛔ PIN Owner salah!'); return; }
+
+  const sudahAda = daftarKasir.find(k => k.nama.toLowerCase() === val.toLowerCase());
+  if (sudahAda) {
+    sudahAda.status = 'AKTIF';
+  } else {
+    daftarKasir.push({ nama: val, status: 'AKTIF' });
   }
+  localStorage.setItem('pos_daftar_kasir', JSON.stringify(daftarKasir));
   pilihKasirAktif(val);
+}
+
+function bukaUbahStatusKasir(idx) {
+  const k = daftarKasir[idx];
+  if (!k) return;
+  const statusTujuan = (k.status === 'KELUAR') ? 'AKTIF' : 'KELUAR';
+  const labelTujuan = (statusTujuan === 'KELUAR') ? 'Sudah Keluar (Nonaktifkan)' : 'Aktifkan Kembali';
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:90%; max-width:350px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:15px; font-weight:800; color:#fbbf24;">🔐 Ubah Status Kasir</h3>
+        <button onclick="bukaModalGantiKasir()" style="background:#475569; color:white; border:none; border-radius:6px; padding:4px 9px; font-weight:bold; font-size:11px;">← Batal</button>
+      </div>
+      <div style="font-size:12px; color:#cbd5e1;">
+        Ubah status <b>${escHtml(k.nama)}</b> menjadi <b style="color:${statusTujuan === 'KELUAR' ? '#fb7185' : '#34d399'};">${labelTujuan}</b>:
+      </div>
+      <input id="inpPinStatusKasir" type="password" inputmode="numeric" placeholder="Masukkan PIN Owner..."
+        onkeydown="if(event.key==='Enter') simpanUbahStatusKasir(${idx})"
+        style="width:100%; background:#0f172a; border:1px solid #f59e0b; border-radius:10px; padding:10px; font-size:15px; text-align:center; letter-spacing:4px; color:#fbbf24; outline:none;" />
+      <button onclick="simpanUbahStatusKasir(${idx})" style="background:#059669; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:13px; cursor:pointer;">✅ SIMPAN STATUS</button>
+    </div>
+  `);
+  setTimeout(() => document.getElementById('inpPinStatusKasir')?.focus(), 50);
+}
+
+function simpanUbahStatusKasir(idx) {
+  const k = daftarKasir[idx];
+  const pinIn = (document.getElementById('inpPinStatusKasir')?.value || '').trim();
+  if (!k) return;
+  if (pinIn !== pinOwner) { tampilToast('⛔ PIN Owner salah!'); return; }
+
+  k.status = (k.status === 'KELUAR') ? 'AKTIF' : 'KELUAR';
+  localStorage.setItem('pos_daftar_kasir', JSON.stringify(daftarKasir));
+
+  if (k.status === 'KELUAR' && kasirAktif === k.nama) {
+    const pengganti = daftarKasir.find(x => x.status === 'AKTIF')?.nama || 'Owner';
+    kasirAktif = pengganti;
+    localStorage.setItem('pos_kasir_aktif', kasirAktif);
+    const lbl = document.getElementById('lblKasirAktif');
+    if (lbl) lbl.textContent = kasirAktif;
+  }
+
+  tampilToast(`✅ Status ${k.nama} diperbarui: ${k.status === 'KELUAR' ? 'Sudah Keluar' : 'Aktif'}`);
+  bukaModalGantiKasir();
 }

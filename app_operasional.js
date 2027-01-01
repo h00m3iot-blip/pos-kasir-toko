@@ -1279,20 +1279,34 @@ function simpanStokOpname() {
   uploadAntreanCloud();
 }
 function bukaModalReturJual() {
+  const opsiMember = (typeof daftarMember !== 'undefined' && Array.isArray(daftarMember))
+    ? daftarMember.map(m => `<option value="${escHtml(m.nama)}">${m.sisaPiutang > 0 ? 'Piutang: ' + fmtRp(m.sisaPiutang) : m.level}</option>`).join('')
+    : '';
+
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:480px; padding:18px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
         <h2 style="font-size:16px; font-weight:800; color:#fbbf24;">↩️ Retur Penjualan (Dari Pelanggan)</h2>
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
+
+      <input id="inpCariRJ" type="text" placeholder="🔍 Ketik nama barang atau scan barcode..."
+        oninput="filterDropdownReturJual()"
+        style="width:100%; background:#020617; border:1px solid #f59e0b; border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none;" />
+
       <select id="rjProduk" onchange="hitungNominalReturJual()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
         ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (Jual: ${fmtRp(p.jual)})</option>`).join('')}
       </select>
+
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div><label style="font-size:11px; color:#94a3b8;">Qty Retur (+Stok):</label><input id="rjQty" type="number" step="0.01" value="1" oninput="hitungNominalReturJual()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:white; margin-top:4px;" /></div>
         <div><label style="font-size:11px; color:#94a3b8;">Nominal Pengembalian (Rp):</label><input id="rjNominal" type="number" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:#fbbf24; margin-top:4px;" /></div>
       </div>
-      <input id="rjPelanggan" placeholder="Nama Pelanggan & Alasan Retur" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+      <div>
+        <input id="rjPelanggan" list="listMemberReturJual" placeholder="Pilih / Ketik Nama Pelanggan" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+        <datalist id="listMemberReturJual">${opsiMember}</datalist>
+      </div>
+      <input id="rjAlasan" placeholder="Alasan Retur (Opsional, misal: Kemasan bocor)" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:12.5px; color:white;" />
       <select id="rjMetode" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
         <option value="KAS">Kembalikan Uang Tunai dari Laci (1-101)</option>
         <option value="BANK">Transfer Balik dari Bank / QRIS (1-102)</option>
@@ -1301,6 +1315,22 @@ function bukaModalReturJual() {
       <button onclick="simpanReturJual()" style="background:#d97706; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer; margin-top:4px;">✅ Simpan Retur Jual & Tambah Stok</button>
     </div>
   `);
+  hitungNominalReturJual();
+}
+
+function filterDropdownReturJual() {
+  const q = (document.getElementById('inpCariRJ')?.value || '').toLowerCase().trim();
+  const sel = document.getElementById('rjProduk');
+  if (!sel) return;
+
+  const hasil = daftarProduk
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => !q || p.nama.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q));
+
+  sel.innerHTML = hasil.length === 0
+    ? '<option value="-1">Produk tidak ditemukan...</option>'
+    : hasil.map(({ p, i }) => `<option value="${i}">${escHtml(p.nama)} (Jual: ${fmtRp(p.jual)})</option>`).join('');
+
   hitungNominalReturJual();
 }
 
@@ -1314,14 +1344,22 @@ function simpanReturJual() {
   const p = daftarProduk[Number(document.getElementById('rjProduk').value)];
   const qty = Number(document.getElementById('rjQty').value || 0);
   const nom = Number(document.getElementById('rjNominal').value || 0);
-  const ket = document.getElementById('rjPelanggan').value.trim() || 'Pelanggan Umum';
+  const namaPlg = (document.getElementById('rjPelanggan')?.value || '').trim() || 'Pelanggan Umum';
+  const alasan = (document.getElementById('rjAlasan')?.value || '').trim();
   const met = document.getElementById('rjMetode').value;
+
   if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur!'); return; }
+  if (met === 'PIUTANG' && namaPlg === 'Pelanggan Umum') {
+    tampilToast('Pilih atau ketik nama pelanggan untuk Potong Piutang!');
+    return;
+  }
 
   const waktu = waktuSekarang(), noBukti = 'RJ-' + waktu.replace(/[-: ]/g, '').slice(4), hpp = Math.round(p.beli * qty);
   const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
+  const ketGabung = alasan ? `${namaPlg} - ${alasan}` : namaPlg;
+
   p.stok = Number((p.stok + qty).toFixed(2));
-  catatKartuStok(p.barcode, p.nama, 'RETUR JUAL', qty, p.stok, `Retur Jual ${noBukti} (${ket}) [${namaKasir}]`);
+  catatKartuStok(p.barcode, p.nama, 'RETUR JUAL', qty, p.stok, `Retur Jual ${noBukti} (${ketGabung}) [${namaKasir}]`);
 
   const krAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['1-103', 'Piutang Usaha']);
   antreanCloud.push({
@@ -1329,11 +1367,51 @@ function simpanReturJual() {
     harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
     stok: p.stok, delta_stok: Number(qty), kategori: p.kategori, tgl_expired: p.exp
   });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket}) [${namaKasir}]`, kode_akun: '4-102', nama_akun: 'Retur Penjualan', debit: nom, kredit: 0 });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ket}) [${namaKasir}]`, kode_akun: krAkun[0], nama_akun: krAkun[1], debit: 0, kredit: nom });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ketGabung}) [${namaKasir}]`, kode_akun: '4-102', nama_akun: 'Retur Penjualan', debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Jual: ${p.nama} (${ketGabung}) [${namaKasir}]`, kode_akun: krAkun[0], nama_akun: krAkun[1], debit: 0, kredit: nom });
   if (hpp > 0) {
     antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama} [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: hpp, kredit: 0 });
     antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Pemulihan Stok Retur: ${p.nama} [${namaKasir}]`, kode_akun: '5-101', nama_akun: 'Harga Pokok Penjualan', debit: 0, kredit: hpp });
+  }
+
+  // Otomatis potong saldo piutang pelanggan di lokal & Google Sheets
+  if (met === 'PIUTANG') {
+    let sisaPotong = nom;
+    const namaCari = namaPlg.toLowerCase();
+
+    daftarHutangPiutang.forEach(hp => {
+      if (sisaPotong <= 0) return;
+      const nmHP = String(hp.nama_pihak || '').toLowerCase();
+      if (hp.jenis === 'PIUTANG' && hp.status !== 'LUNAS' && (nmHP === namaCari || namaCari.includes(nmHP) || nmHP.includes(namaCari))) {
+        const pot = Math.min(sisaPotong, Number(hp.sisa || 0));
+        hp.dibayar = Number(hp.dibayar || 0) + pot;
+        hp.sisa = Math.max(0, Number(hp.sisa || 0) - pot);
+        hp.status = hp.sisa <= 0 ? 'LUNAS' : 'CICIL';
+        sisaPotong -= pot;
+      }
+    });
+    localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
+
+    const mbr = daftarMember.find(m => {
+      const nmM = String(m.nama || '').toLowerCase();
+      return nmM === namaCari || namaCari.includes(nmM);
+    });
+    if (mbr) {
+      mbr.sisaPiutang = Math.max(0, Number(mbr.sisaPiutang || 0) - nom);
+      localStorage.setItem('pos_member', JSON.stringify(daftarMember));
+    }
+
+    antreanCloud.push({
+      tabel: 'Hutang_Piutang',
+      waktu: waktu,
+      jenis: 'PIUTANG',
+      nama_pihak: mbr ? mbr.nama : namaPlg,
+      total: 0,
+      dibayar: nom,
+      sisa: 0,
+      jatuh_tempo: '-',
+      status: 'PELUNASAN'
+    });
   }
 
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
@@ -1346,20 +1424,34 @@ function simpanReturJual() {
 }
 
 function bukaModalReturBeli() {
+  const opsiSupplier = (typeof daftarSupplier !== 'undefined' && Array.isArray(daftarSupplier))
+    ? daftarSupplier.map(s => `<option value="${escHtml(s.nama)}">${escHtml(s.alamat || '-')}</option>`).join('')
+    : '';
+
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #f43f5e; border-radius:16px; width:95%; max-width:480px; padding:18px; display:flex; flex-direction:column; gap:10px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
         <h2 style="font-size:16px; font-weight:800; color:#fb7185;">🚚 Retur Pembelian (Ke Supplier)</h2>
         <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
       </div>
+
+      <input id="inpCariRB" type="text" placeholder="🔍 Ketik nama barang atau scan barcode..."
+        oninput="filterDropdownReturBeli()"
+        style="width:100%; background:#020617; border:1px solid #f43f5e; border-radius:10px; padding:8px 12px; font-size:13px; color:white; outline:none;" />
+
       <select id="rbProduk" onchange="hitungNominalReturBeli()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
         ${daftarProduk.map((p, i) => `<option value="${i}">${escHtml(p.nama)} (Stok: ${p.stok} | Beli: ${fmtRp(p.beli)})</option>`).join('')}
       </select>
+
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div><label style="font-size:11px; color:#94a3b8;">Qty Retur (-Stok):</label><input id="rbQty" type="number" step="0.01" value="1" oninput="hitungNominalReturBeli()" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:white; margin-top:4px;" /></div>
         <div><label style="font-size:11px; color:#94a3b8;">Nilai Refund Beli (Rp):</label><input id="rbNominal" type="number" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:14px; font-weight:bold; color:#fb7185; margin-top:4px;" /></div>
       </div>
-      <input id="rbSupplier" placeholder="Nama Supplier & Keterangan Retur" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+      <div>
+        <input id="rbSupplier" list="listSupplierReturBeli" placeholder="Pilih / Ketik Nama Supplier" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:13px; color:white;" />
+        <datalist id="listSupplierReturBeli">${opsiSupplier}</datalist>
+      </div>
+      <input id="rbAlasan" placeholder="Keterangan Retur (Opsional, misal: Barang rusak saat kirim)" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:12.5px; color:white;" />
       <select id="rbMetode" style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px; font-size:13px; color:white;">
         <option value="KAS">Terima Uang Tunai Masuk ke Laci (1-101)</option>
         <option value="BANK">Terima Transfer Masuk ke Bank (1-102)</option>
@@ -1368,6 +1460,22 @@ function bukaModalReturBeli() {
       <button onclick="simpanReturBeli()" style="background:#e11d48; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:13px; cursor:pointer; margin-top:4px;">✅ Simpan Retur Beli & Kurangi Stok</button>
     </div>
   `);
+  hitungNominalReturBeli();
+}
+
+function filterDropdownReturBeli() {
+  const q = (document.getElementById('inpCariRB')?.value || '').toLowerCase().trim();
+  const sel = document.getElementById('rbProduk');
+  if (!sel) return;
+
+  const hasil = daftarProduk
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => !q || p.nama.toLowerCase().includes(q) || String(p.barcode).toLowerCase().includes(q));
+
+  sel.innerHTML = hasil.length === 0
+    ? '<option value="-1">Produk tidak ditemukan...</option>'
+    : hasil.map(({ p, i }) => `<option value="${i}">${escHtml(p.nama)} (Stok: ${p.stok} | Beli: ${fmtRp(p.beli)})</option>`).join('');
+
   hitungNominalReturBeli();
 }
 
@@ -1381,14 +1489,22 @@ function simpanReturBeli() {
   const p = daftarProduk[Number(document.getElementById('rbProduk').value)];
   const qty = Number(document.getElementById('rbQty').value || 0);
   const nom = Number(document.getElementById('rbNominal').value || 0);
-  const sup = document.getElementById('rbSupplier').value.trim() || 'Supplier Umum';
+  const sup = (document.getElementById('rbSupplier')?.value || '').trim() || 'Supplier Umum';
+  const alasan = (document.getElementById('rbAlasan')?.value || '').trim();
   const met = document.getElementById('rbMetode').value;
+
   if (!p || qty <= 0 || nom <= 0) { tampilToast('Lengkapi jumlah dan nominal retur beli!'); return; }
+  if (met === 'HUTANG' && sup === 'Supplier Umum') {
+    tampilToast('Pilih atau ketik nama supplier untuk Potong Hutang!');
+    return;
+  }
 
   const waktu = waktuSekarang(), noBukti = 'RB-' + waktu.replace(/[-: ]/g, '').slice(4);
   const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
+  const ketGabung = alasan ? `${sup} - ${alasan}` : sup;
+
   p.stok = Math.max(0, Number((p.stok - qty).toFixed(2)));
-  catatKartuStok(p.barcode, p.nama, 'RETUR BELI', -qty, p.stok, `Retur Beli ${noBukti} (${sup}) [${namaKasir}]`);
+  catatKartuStok(p.barcode, p.nama, 'RETUR BELI', -qty, p.stok, `Retur Beli ${noBukti} (${ketGabung}) [${namaKasir}]`);
 
   const dbAkun = met === 'KAS' ? ['1-101', 'Kas Laci Tunai'] : (met === 'BANK' ? ['1-102', 'Bank / QRIS'] : ['2-101', 'Hutang Usaha']);
   antreanCloud.push({
@@ -1396,8 +1512,39 @@ function simpanReturBeli() {
     harga_beli: p.beli, harga_jual: p.jual, harga_grosir: p.grosir, min_grosir: p.minGrosir,
     stok: p.stok, delta_stok: -Number(qty), kategori: p.kategori, tgl_expired: p.exp
   });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup}) [${namaKasir}]`, kode_akun: dbAkun[0], nama_akun: dbAkun[1], debit: nom, kredit: 0 });
-  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${sup}) [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: nom });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${ketGabung}) [${namaKasir}]`, kode_akun: dbAkun[0], nama_akun: dbAkun[1], debit: nom, kredit: 0 });
+  antreanCloud.push({ tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti, keterangan: `Retur Beli: ${p.nama} (${ketGabung}) [${namaKasir}]`, kode_akun: '1-104', nama_akun: 'Persediaan Barang', debit: 0, kredit: nom });
+
+  // Otomatis potong saldo hutang supplier di lokal & Google Sheets
+  if (met === 'HUTANG') {
+    let sisaPotongH = nom;
+    const supCari = sup.toLowerCase();
+
+    daftarHutangPiutang.forEach(hp => {
+      if (sisaPotongH <= 0) return;
+      const nmHP = String(hp.nama_pihak || '').toLowerCase();
+      if (hp.jenis === 'HUTANG' && hp.status !== 'LUNAS' && (nmHP === supCari || supCari.includes(nmHP) || nmHP.includes(supCari))) {
+        const pot = Math.min(sisaPotongH, Number(hp.sisa || 0));
+        hp.dibayar = Number(hp.dibayar || 0) + pot;
+        hp.sisa = Math.max(0, Number(hp.sisa || 0) - pot);
+        hp.status = hp.sisa <= 0 ? 'LUNAS' : 'CICIL';
+        sisaPotongH -= pot;
+      }
+    });
+    localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
+
+    antreanCloud.push({
+      tabel: 'Hutang_Piutang',
+      waktu: waktu,
+      jenis: 'HUTANG',
+      nama_pihak: sup,
+      total: 0,
+      dibayar: nom,
+      sisa: 0,
+      jatuh_tempo: '-',
+      status: 'PELUNASAN'
+    });
+  }
 
   localStorage.setItem('pos_produk', JSON.stringify(daftarProduk));
   if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
