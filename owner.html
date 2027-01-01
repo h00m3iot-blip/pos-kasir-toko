@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Owner Monitor - Toko Frozen & Sayur</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; padding-bottom: 32px; }
+    .header { position: sticky; top: 0; z-index: 40; background: #1e293b; border-bottom: 1px solid #334155; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .container { max-width: 640px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; }
+    .lbl { font-size: 11px; color: #94a3b8; }
+    .val { font-size: 17px; font-weight: 800; margin-top: 3px; }
+    .sub { font-size: 10.5px; color: #cbd5e1; margin-top: 3px; }
+    .btn { border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; font-size: 12.5px; cursor: pointer; color: white; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .inp { width: 100%; background: #0f172a; border: 1px solid #475569; border-radius: 10px; padding: 10px 12px; color: white; font-size: 13px; outline: none; }
+    .list-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+    .hidden { display: none !important; }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0284c7; color: white; padding: 10px 16px; border-radius: 99px; font-size: 12px; font-weight: 700; z-index: 99; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+  </style>
+</head>
+<body>
+
+  <!-- LAYAR LOGIN PIN OWNER -->
+  <div id="viewLogin" style="min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:20px;">
+    <div class="card" style="width:100%; max-width:380px; display:flex; flex-direction:column; gap:12px; border-color:#8b5cf6;">
+      <div style="text-align:center;">
+        <div style="font-size:34px;">📊</div>
+        <h2 style="font-size:18px; font-weight:800; color:#c4b5fd; margin-top:4px;">Owner Monitor</h2>
+        <p style="font-size:11.5px; color:#94a3b8;">Pantau Omzet, Laba, Stok & Tim Sales dari HP</p>
+      </div>
+      <div>
+        <label class="lbl">URL Web App Google Apps Script:</label>
+        <input id="inpUrlOwner" type="url" placeholder="https://google.com" class="inp" style="margin-top:4px;" />
+      </div>
+      <div>
+        <label class="lbl">PIN Owner:</label>
+        <input id="inpPinOwnerLogin" type="password" inputmode="numeric" placeholder="Masukkan PIN Owner..." class="inp" style="margin-top:4px; text-align:center; font-size:16px; letter-spacing:4px;" onkeydown="if(event.key==='Enter') masukOwner()" />
+      </div>
+      <button onclick="masukOwner()" class="btn" style="background:#7c3aed; width:100%; padding:12px; font-size:14px;">🔓 BUKA LAPORAN</button>
+    </div>
+  </div>
+  <!-- LAYAR UTAMA DASHBOARD OWNER -->
+  <div id="viewMain" class="hidden">
+    <div class="header">
+      <div>
+        <div style="font-weight:800; font-size:15px; color:#c4b5fd;">📊 Owner Monitor</div>
+        <div id="lblSyncTerakhir" style="font-size:10.5px; color:#94a3b8;">Menunggu sinkronisasi...</div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button onclick="muatSemuaDataOwner(true)" class="btn" style="background:#0284c7; padding:7px 11px;">🔄 Sync</button>
+        <button onclick="keluarOwner()" class="btn" style="background:#475569; padding:7px 10px;">🔒</button>
+      </div>
+    </div>
+
+    <div class="container">
+      <!-- Filter Periode -->
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="lbl">Bulan Laporan:</span>
+          <input type="month" id="inpBulanOwner" onchange="muatSemuaDataOwner(false)" class="inp" style="width:auto; padding:6px 10px; font-weight:bold;" />
+        </div>
+        <button onclick="eksporCsvOwner()" class="btn" style="background:#059669; padding:8px 12px;">📥 Excel (.csv)</button>
+      </div>
+
+      <!-- Ringkasan Keuangan Bulanan & Hari Ini -->
+      <div class="grid-2">
+        <div class="stat-box">
+          <div class="lbl">Omzet Hari Ini (<span id="lblNotaHari">0</span> Nota)</div>
+          <div id="valOmzetHari" class="val" style="color:#34d399;">Rp 0</div>
+          <div id="subOmzetHari" class="sub">Laba kotor hari ini: Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Laba Bersih Bulan Ini</div>
+          <div id="valLabaBulan" class="val" style="color:#38bdf8;">Rp 0</div>
+          <div id="subLabaBulan" class="sub">Kotor: Rp 0 | Biaya: Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Omzet Bulan Ini (<span id="lblNotaBulan">0</span> Nota)</div>
+          <div id="valOmzetBulan" class="val" style="color:#a7f3d0;">Rp 0</div>
+          <div id="subOmzetBulan" class="sub">Tunai: Rp 0 | QRIS: Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Nilai Aset Stok Gudang</div>
+          <div id="valAsetStok" class="val" style="color:#818cf8;">Rp 0</div>
+          <div id="subAsetStok" class="sub">0 produk aktif</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Piutang Pelanggan</div>
+          <div id="valPiutang" class="val" style="color:#fbbf24;">Rp 0</div>
+          <div id="subSetoranSales" class="sub">Belum setor sales: Rp 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Hutang Supplier</div>
+          <div id="valHutang" class="val" style="color:#fb7185;">Rp 0</div>
+          <div class="sub">Tagihan aktif belum lunas</div>
+        </div>
+      </div>
+
+      <!-- Pantau Lokasi Sales Realtime -->
+      <div class="card" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:13px; font-weight:800; color:#38bdf8;">📡 Lokasi Tim Sales Lapangan</div>
+        <div id="listTrackingOwner" style="display:flex; flex-direction:column; gap:6px;">
+          <div class="lbl" style="text-align:center; padding:10px;">Memuat posisi sales...</div>
+        </div>
+      </div>
+
+      <!-- Peringatan Stok Menipis & Expired -->
+      <div class="card" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:13px; font-weight:800; color:#fb7185;">⚠️ Stok Menipis (≤ 5) & Expired ≤ 30 Hari</div>
+        <div id="listStokKritisOwner" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;">
+          <div class="lbl" style="text-align:center; padding:10px;">Memuat data gudang...</div>
+        </div>
+      </div>
+
+      <!-- Kontrol Cepat Akses Sales -->
+      <div class="card" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:13px; font-weight:800; color:#fcd34d;">🔐 Kontrol Cepat PIN Sales</div>
+        <div id="listAksesSalesOwner" style="display:flex; flex-direction:column; gap:6px;">
+          <div class="lbl" style="text-align:center; padding:10px;">Memuat daftar sales...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastOwner" class="toast hidden"></div>
+  <script>
+    let urlOwner = localStorage.getItem('own_cloud_url') || localStorage.getItem('pos_cloud_url') || '';
+    let pinOwnerSaved = localStorage.getItem('own_pin') || '';
+    let cacheBulanan = null;
+
+    const fmtRp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function toast(msg) {
+      const el = document.getElementById('toastOwner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function hariIniStr() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    document.getElementById('inpUrlOwner').value = urlOwner;
+    document.getElementById('inpBulanOwner').value = hariIniStr().slice(0, 7);
+
+    async function masukOwner() {
+      const u = document.getElementById('inpUrlOwner').value.trim();
+      const pin = document.getElementById('inpPinOwnerLogin').value.trim();
+      if (!u || !pin) { toast('Isi URL Server dan PIN Owner!'); return; }
+
+      toast('⏳ Memverifikasi PIN Owner...');
+      try {
+        const res = await fetch(`${u}?tabel=Pin_Owner`);
+        const pinCloud = (await res.text()).trim();
+        if (pinCloud && pin !== pinCloud) {
+          toast('⛔ PIN Owner salah!');
+          return;
+        }
+        urlOwner = u;
+        pinOwnerSaved = pin;
+        localStorage.setItem('own_cloud_url', urlOwner);
+        localStorage.setItem('own_pin', pinOwnerSaved);
+        tampilkanDashboard();
+      } catch (e) {
+        toast('⚠️ Gagal terhubung ke Google Sheets.');
+      }
+    }
+
+    function keluarOwner() {
+      localStorage.removeItem('own_pin');
+      pinOwnerSaved = '';
+      document.getElementById('viewMain').classList.add('hidden');
+      document.getElementById('viewLogin').style.display = 'flex';
+    }
+
+    function tampilkanDashboard() {
+      document.getElementById('viewLogin').style.display = 'none';
+      document.getElementById('viewMain').classList.remove('hidden');
+      muatSemuaDataOwner(false);
+    }
+
+    async function muatSemuaDataOwner(notif = false) {
+      if (!urlOwner) return;
+      if (notif) toast('⏳ Menarik laporan terbaru...');
+      const bln = document.getElementById('inpBulanOwner').value || hariIniStr().slice(0, 7);
+      const hr = hariIniStr();
+
+      try {
+        const [txtBln, txtPrd, txtHP, txtTrk, txtTB, txtAkses] = await Promise.all([
+          fetch(`${urlOwner}?tabel=Laporan_Bulanan&bulan=${encodeURIComponent(bln)}`).then(r => r.text()),
+          fetch(`${urlOwner}?tabel=Produk`).then(r => r.text()),
+          fetch(`${urlOwner}?tabel=Hutang_Piutang`).then(r => r.text()),
+          fetch(`${urlOwner}?tabel=Tracking_Sales`).then(r => r.text()),
+          fetch(`${urlOwner}?tabel=Titip_Bayar_Sales`).then(r => r.text()),
+          fetch(`${urlOwner}?tabel=Akses_Sales`).then(r => r.text())
+        ]);
+
+        // 1. Laporan Bulanan & Hari Ini
+        const dBln = JSON.parse(txtBln);
+        cacheBulanan = dBln;
+        const hIni = (dBln.harian && dBln.harian[hr]) ? dBln.harian[hr] : { nota: 0, omzet: 0, hpp: 0, biaya: 0 };
+        document.getElementById('lblNotaHari').textContent = hIni.nota;
+        document.getElementById('valOmzetHari').textContent = fmtRp(hIni.omzet);
+        document.getElementById('subOmzetHari').textContent = `Laba kotor hari ini: ${fmtRp(hIni.omzet - hIni.hpp)}`;
+
+        document.getElementById('lblNotaBulan').textContent = dBln.jmlNota;
+        document.getElementById('valOmzetBulan').textContent = fmtRp(dBln.totOmzet);
+        document.getElementById('subOmzetBulan').textContent = `Tunai: ${fmtRp(dBln.omzetTunai)} | QRIS: ${fmtRp(dBln.omzetQris)}`;
+
+        document.getElementById('valLabaBulan').textContent = fmtRp(dBln.labaBersih);
+        document.getElementById('valLabaBulan').style.color = dBln.labaBersih >= 0 ? '#38bdf8' : '#fb7185';
+        document.getElementById('subLabaBulan').textContent = `Kotor: ${fmtRp(dBln.totLabaKotor)} | Biaya: -${fmtRp(dBln.totBiaya)}`;
+
+        // 2. Produk, Nilai Aset & Peringatan Gudang
+        const barisP = txtPrd.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8 && !l.startsWith('MBR;'));
+        let aset = 0;
+        const kritis = [];
+        const batasExp = new Date(); batasExp.setDate(batasExp.getDate() + 30);
+        const batasStr = batasExp.toISOString().slice(0, 10);
+
+        barisP.forEach(b => {
+          const c = b.split(';');
+          const nama = c[1], sat = c[2], beli = Number(c[3] || 0), stok = Number(c[7] || 0), exp = (c[9] || '-').trim();
+          aset += Math.max(0, beli * stok);
+          if (stok <= 5) kritis.push({ nama, info: `Stok tipis: ${stok} ${sat}`, warna: '#fb7185' });
+          else if (exp !== '-' && /^\d{4}-\d{2}-\d{2}/.test(exp) && exp <= batasStr && stok > 0) {
+            kritis.push({ nama, info: `Exp: ${exp} (Sisa ${stok})`, warna: '#fbbf24' });
+          }
+        });
+        document.getElementById('valAsetStok').textContent = fmtRp(aset);
+        document.getElementById('subAsetStok').textContent = `${barisP.length} produk aktif`;
+
+        document.getElementById('listStokKritisOwner').innerHTML = kritis.length === 0
+          ? '<div class="lbl" style="text-align:center; padding:10px;">✅ Semua stok & masa simpan aman.</div>'
+          : kritis.map(k => `<div class="list-item"><span style="font-weight:700;">${esc(k.nama)}</span><span style="font-weight:800; color:${k.warna}; flex-shrink:0;">${esc(k.info)}</span></div>`).join('');
+        // 3. Hutang, Piutang & Titipan Sales
+        let totPiutang = 0, totHutang = 0;
+        txtHP.trim().split(/\r?\n/).filter(l => l.includes('|')).forEach(l => {
+          const c = l.split('|');
+          if (c[1] === 'PIUTANG') totPiutang += Number(c[5] || 0);
+          if (c[1] === 'HUTANG') totHutang += Number(c[5] || 0);
+        });
+        let totTitip = 0;
+        txtTB.trim().split(/\r?\n/).filter(l => l.includes(';')).forEach(l => {
+          const c = l.split(';');
+          if (String(c[7] || '').startsWith('BELUM')) totTitip += Number(c[4] || 0);
+        });
+        document.getElementById('valPiutang').textContent = fmtRp(totPiutang);
+        document.getElementById('subSetoranSales').textContent = `Belum setor sales: ${fmtRp(totTitip)}`;
+        document.getElementById('valHutang').textContent = fmtRp(totHutang);
+
+        // 4. Tracking GPS Sales
+        const barisTrk = txtTrk.trim().split(/\r?\n/).filter(l => l.split(';').length >= 3);
+        document.getElementById('listTrackingOwner').innerHTML = barisTrk.length === 0
+          ? '<div class="lbl" style="text-align:center; padding:8px;">Belum ada aktivitas sales hari ini.</div>'
+          : barisTrk.map(l => {
+              const c = l.split(';');
+              const valid = c[2] && c[2].includes(',');
+              const hostMaps = 'maps.' + 'google.com';
+              return `<div class="list-item">
+                <div><b>🚚 ${esc(c[0])}</b><div class="lbl">Update: ${esc(c[1])}</div></div>
+                ${valid ? `<a href="https://${hostMaps}/?q=${encodeURIComponent(c[2])}" target="_blank" class="btn" style="background:#059669; padding:6px 10px; text-decoration:none;">📍 Peta</a>` : '<span class="lbl">GPS Off</span>'}
+              </div>`;
+            }).join('');
+
+        // 5. Daftar Akses Sales (Toggle Aktif/Nonaktif 1-Klik)
+        const barisAkses = txtAkses.trim().split(/\r?\n/).filter(l => l.split(';').length >= 3);
+        document.getElementById('listAksesSalesOwner').innerHTML = barisAkses.length === 0
+          ? '<div class="lbl" style="text-align:center; padding:8px;">Belum ada akun sales terdaftar.</div>'
+          : barisAkses.map(l => {
+              const c = l.split(';');
+              const aktif = c[2] === 'AKTIF';
+              const statusBaru = aktif ? 'NONAKTIF' : 'AKTIF';
+              return `<div class="list-item">
+                <div><b>${esc(c[0])}</b> • PIN: <b style="color:#fbbf24;">${esc(c[1])}</b></div>
+                <button onclick="ubahStatusSalesOwner('${esc(c[0])}', '${esc(c[1])}', '${statusBaru}')" class="btn" style="background:${aktif ? '#059669' : '#dc2626'}; padding:5px 10px; font-size:11px;">
+                  ${aktif ? '✅ AKTIF' : '🚫 NONAKTIF'}
+                </button>
+              </div>`;
+            }).join('');
+
+        const jam = new Date().toTimeString().slice(0, 5);
+        document.getElementById('lblSyncTerakhir').textContent = `Terakhir update: ${jam} WIB`;
+        if (notif) toast('✅ Laporan berhasil diperbarui!');
+      } catch (e) {
+        toast('⚠️ Gagal memuat sebagian data cloud.');
+      }
+    }
+
+    async function ubahStatusSalesOwner(nama, pin, statusBaru) {
+      toast(`⏳ Mengubah akses ${nama}...`);
+      try {
+        await fetch(urlOwner, {
+          method: 'POST',
+          mode: 'no-cors',
+          body: JSON.stringify({ tabel: 'Akses_Sales', nama_sales: nama, pin_aktif: pin, status: statusBaru })
+        });
+        setTimeout(() => muatSemuaDataOwner(true), 1200);
+      } catch (e) {
+        toast('⚠️ Gagal mengubah status sales.');
+      }
+    }
+
+    function eksporCsvOwner() {
+      const d = cacheBulanan;
+      if (!d) { toast('⚠️ Tunggu data selesai dimuat!'); return; }
+      const baris = [
+        [`LAPORAN LABA RUGI BULANAN`],
+        [`Periode`, d.bulan],
+        [],
+        [`Total Penjualan (${d.jmlNota} Nota)`, d.totOmzet],
+        [`Modal / HPP`, -d.totHpp],
+        [`Laba Kotor`, d.totLabaKotor],
+        [`Biaya Operasional`, -d.totBiaya],
+        [`LABA BERSIH`, d.labaBersih],
+        [],
+        [`Tanggal`, `Nota`, `Omzet`, `HPP`, `Biaya`, `Laba Bersih`]
+      ];
+      Object.keys(d.harian || {}).sort().forEach(t => {
+        const h = d.harian[t];
+        baris.push([t, h.nota, h.omzet, h.hpp, h.biaya, (h.omzet - h.hpp) - h.biaya]);
+      });
+      const blob = new Blob(['\uFEFF' + baris.map(r => r.join(';')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Laba_Rugi_${d.bulan}.csv`;
+      a.click();
+      toast(`✅ Laba_Rugi_${d.bulan}.csv diunduh!`);
+    }
+
+    // Otomatis masuk jika PIN pernah disimpan di HP Owner
+    if (urlOwner && pinOwnerSaved) {
+      tampilkanDashboard();
+    }
+  </script>
+</body>
+</html>

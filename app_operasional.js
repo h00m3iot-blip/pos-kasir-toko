@@ -720,44 +720,83 @@ async function tarikHutangPiutangCloud() {
 }
 
 async function bukaModalRiwayat() {
+  window.__riwayatSumberAktif = riwayatTransaksi.slice().reverse();
+  window.__riwayatIsCloud = false;
+
   tampilkanModalHTML(`
-    <div style="background:#1e293b; border:2px solid #4f46e5; border-radius:16px; width:95%; max-width:740px; max-height:88vh; display:flex; flex-direction:column; padding:18px; gap:12px; color:#f8fafc;">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px;">
+    <div style="background:#1e293b; border:2px solid #4f46e5; border-radius:16px; width:95%; max-width:740px; max-height:88vh; display:flex; flex-direction:column; padding:18px; gap:10px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:10px; gap:8px; flex-wrap:wrap;">
         <h2 style="font-size:17px; font-weight:800; color:#a5b4fc;">🧾 Riwayat Nota Transaksi</h2>
         <div style="display:flex; gap:8px;">
           <button onclick="tarikRiwayatCloud()" style="background:#0284c7; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; font-size:12px; cursor:pointer;">☁️ Tarik dari Sheets</button>
           <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer;">✕</button>
         </div>
       </div>
+
+      <!-- Baris Pencarian & Filter Tanggal -->
+      <div style="display:grid; grid-template-columns:1fr 145px auto; gap:6px; flex-shrink:0;">
+        <input id="inpCariRiwayatNota" type="text" placeholder="🔍 Cari No Nota, Pelanggan, Barang, atau Metode..."
+          oninput="filterListRiwayatNota()"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:8px 12px; font-size:12.5px; color:white; outline:none;" />
+        <input id="inpTglRiwayatNota" type="date" onchange="filterListRiwayatNota()"
+          style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:7px 8px; font-size:12px; color:white; outline:none;" />
+        <button type="button" onclick="document.getElementById('inpCariRiwayatNota').value=''; document.getElementById('inpTglRiwayatNota').value=''; filterListRiwayatNota();"
+          style="background:#475569; color:white; border:none; border-radius:10px; padding:0 10px; font-weight:bold; font-size:11.5px; cursor:pointer;">Reset</button>
+      </div>
+
       <div id="boxListRiwayat" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   `);
-  renderListRiwayat(riwayatTransaksi.slice().reverse(), false);
+  renderListRiwayat(window.__riwayatSumberAktif, false);
 }
 
-function renderListRiwayat(listData, isCloud) {
+function filterListRiwayatNota() {
+  const sumber = window.__riwayatSumberAktif || riwayatTransaksi.slice().reverse();
+  const q = (document.getElementById('inpCariRiwayatNota')?.value || '').toLowerCase().trim();
+  const tgl = (document.getElementById('inpTglRiwayatNota')?.value || '').trim();
+
+  const hasil = sumber.filter(r => {
+    if (tgl && !String(r.waktu || '').startsWith(tgl)) return false;
+    if (q) {
+      const daftarNamaBarang = (r.items || []).map(it => it.nama).join(' ');
+      const teksGabung = `${r.idTrx || ''} ${r.member || ''} ${r.metode || ''} ${r.rincianTeks || ''} ${daftarNamaBarang}`.toLowerCase();
+      if (!teksGabung.includes(q)) return false;
+    }
+    return true;
+  });
+
+  renderListRiwayat(hasil, window.__riwayatIsCloud, true);
+}
+
+function renderListRiwayat(listData, isCloud, dariFilter = false) {
+  if (!dariFilter) {
+    window.__riwayatSumberAktif = listData || [];
+    window.__riwayatIsCloud = Boolean(isCloud);
+  }
   const box = document.getElementById('boxListRiwayat');
   if (!box) return;
   if (!listData || listData.length === 0) {
-    box.innerHTML = '<p style="color:#94a3b8; text-align:center; padding:24px; font-size:13px;">Belum ada riwayat nota.</p>';
+    box.innerHTML = `<p style="color:#94a3b8; text-align:center; padding:24px; font-size:13px;">${dariFilter ? 'Tidak ada nota yang cocok dengan kata kunci / tanggal tersebut.' : 'Belum ada riwayat nota.'}</p>`;
     return;
   }
   window.__riwayatTampil = listData;
-  box.innerHTML = listData.map((r, i) => `
-    <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-      <div style="min-width:0; flex:1;">
-        <div style="font-size:11px; color:#38bdf8;">${escHtml(r.idTrx)} • ${escHtml(r.waktu)} ${isCloud ? '<span style="background:#0369a1; color:white; padding:1px 6px; border-radius:4px;">Cloud</span>' : ''}</div>
-        <div style="font-weight:800; font-size:14px; color:#ffffff;">${escHtml(r.member)} • <span style="color:#34d399;">${fmtRp(r.total)}</span> (${escHtml(r.metode)})</div>
-        ${r.rincianTeks ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(r.rincianTeks)}</div>` : ''}
+  box.innerHTML = listData.map((r, i) => {
+    const ringkasItem = r.rincianTeks || ((r.items || []).map(it => `${it.nama} (${it.qty})`).join(', '));
+    return `
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div style="min-width:0; flex:1;">
+          <div style="font-size:11px; color:#38bdf8;">${escHtml(r.idTrx)} • ${escHtml(r.waktu)} ${isCloud ? '<span style="background:#0369a1; color:white; padding:1px 6px; border-radius:4px;">Cloud</span>' : ''}</div>
+          <div style="font-weight:800; font-size:14px; color:#ffffff;">${escHtml(r.member)} • <span style="color:#34d399;">${fmtRp(r.total)}</span> (${escHtml(r.metode)})</div>
+          ${ringkasItem ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(ringkasItem)}</div>` : ''}
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button onclick="kirimNotaKeWA(${i})" style="background:#16a34a; color:white; border:none; border-radius:8px; padding:8px 10px; font-weight:bold; font-size:12px; cursor:pointer;">📲 WA</button>
+          <button onclick="cetakStrukThermal(window.__riwayatTampil[${i}])" style="background:#7c3aed; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">🖨️ Cetak</button>
+        </div>
       </div>
-      <div style="display:flex; gap:6px; flex-shrink:0;">
-        <button onclick="kirimNotaKeWA(${i})" style="background:#16a34a; color:white; border:none; border-radius:8px; padding:8px 10px; font-weight:bold; font-size:12px; cursor:pointer;">📲 WA</button>
-        <button onclick="cetakStrukThermal(window.__riwayatTampil[${i}])" style="background:#7c3aed; color:white; border:none; border-radius:8px; padding:8px 12px; font-weight:bold; font-size:12px; cursor:pointer;">🖨️ Cetak</button>
-      </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
-
 
 async function tarikRiwayatCloud() {
   if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }
@@ -807,14 +846,19 @@ async function tarikRiwayatCloud() {
 }
 
 
-function bukaModalTutupShift() {
+async function bukaModalTutupShift(sudahSync = false) {
+  if (!sudahSync && cloudURL && navigator.onLine && antreanCloud.length === 0) {
+    tampilToast('⏳ Menyinkronkan data shift...');
+    await tarikSemuaMasterCloud();
+  }
+
   const hr = waktuSekarang().slice(0, 10);
-  const trx = riwayatTransaksi.filter(r => r.waktu.startsWith(hr));
-  const tunai = trx.filter(r => r.metode.includes('TUNAI')).reduce((a, b) => a + b.total, 0);
-  const qris = trx.filter(r => r.metode.includes('QRIS')).reduce((a, b) => a + b.total, 0);
+  const trx = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(hr));
+  const tunai = trx.filter(r => String(r.metode).includes('TUNAI')).reduce((a, b) => a + Number(b.total || 0), 0);
+  const qris = trx.filter(r => String(r.metode).includes('QRIS')).reduce((a, b) => a + Number(b.total || 0), 0);
   const piutangMasuk = Number(localStorage.getItem('pos_piutang_masuk_' + hr) || 0);
   const hutangKeluar = Number(localStorage.getItem('pos_hutang_keluar_' + hr) || 0);
-  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu).startsWith(hr));
+  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu || '').startsWith(hr));
   const exp = logExpHr.reduce((a, b) => a + Number(b.nominal || 0), 0);
   const kas = Math.max(0, tunai + piutangMasuk - hutangKeluar - exp);
   const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
@@ -900,13 +944,63 @@ function bukaDashboardOwner() {
   setTimeout(() => document.getElementById('inpPinDash')?.focus(), 50);
 }
 
-function cekPinDashboardOwner() {
+async function cekPinDashboardOwner() {
   if ((document.getElementById('inpPinDash')?.value || '') !== pinOwner) {
     tampilToast('PIN Owner salah!');
     return;
   }
+
+  // Tampilkan dashboard langsung dari data lokal agar instan
   tampilkanIsiDashboardOwner();
+
+  // Jika online & tidak ada antrean lokal tertunda, tarik data terbaru dari Google Sheets lalu segarkan dashboard
+  if (cloudURL && navigator.onLine && antreanCloud.length === 0) {
+    tampilToast('⏳ Menyinkronkan data terbaru dari Cloud...');
+    try {
+      await tarikSemuaMasterCloud();
+      if (typeof tarikRiwayatCloud === 'function') {
+        const text = await httpGetText(`${cloudURL}?tabel=Penjualan`);
+        const lines = text.trim().split(/\r?\n/).filter(l => l.includes('|'));
+        if (lines.length > 0) {
+          const petaNota = new Map();
+          riwayatTransaksi.forEach(r => petaNota.set(r.idTrx, r));
+          lines.forEach(line => {
+            const c = line.split('|');
+            const rincian = c[3] || '';
+            const total = Number(c[4] || 0);
+            const items = rincian.split(',').map(part => {
+              const m = part.trim().match(/^(.*?)\(\s*([\d.]+)\s*\)$/);
+              const nama = m ? m[1].trim() : part.trim();
+              const qty = m ? Number(m[2]) : 1;
+              const prod = daftarProduk.find(p => p.nama.toLowerCase() === nama.toLowerCase());
+              const hrg = prod ? prod.jual : Math.round(total / Math.max(1, qty));
+              const mdl = prod ? Number(prod.beli || 0) : 0;
+              return { nama, qty, hargaSatuan: hrg, hargaModal: mdl, subtotal: Math.round(qty * hrg) };
+            }).filter(x => x.nama);
+
+            const idT = c[1] || '-';
+            if (!petaNota.has(idT)) {
+              petaNota.set(idT, {
+                waktu: c[0] || '-', idTrx: idT, member: c[2] || 'Umum',
+                rincianTeks: rincian, items, total, bayar: total, kembalian: 0,
+                metode: c[5] || 'TUNAI', poin: 0
+              });
+            }
+          });
+          riwayatTransaksi = Array.from(petaNota.values())
+            .sort((a, b) => String(a.waktu).localeCompare(String(b.waktu)))
+            .slice(-100);
+          localStorage.setItem('pos_riwayat', JSON.stringify(riwayatTransaksi));
+        }
+      }
+      // Segarkan tampilan dashboard jika modal dashboard masih terbuka
+      if (document.getElementById('modalContainer')?.innerHTML.includes('Dashboard Analisis Owner')) {
+        tampilkanIsiDashboardOwner();
+      }
+    } catch (e) {}
+  }
 }
+
 function tampilkanIsiDashboardOwner(tanggalPilih) {
   const hr = tanggalPilih || waktuSekarang().slice(0, 10);
   const trxHari = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(hr));
@@ -1565,13 +1659,38 @@ function kirimStrukLangsungKeWA() {
   bukaDialogKirimWA(noDefault, pesan, 'Kirim Struk Digital ke WhatsApp');
 }
 // === KONTROL KEAMANAN & PEMUTUS AKSES SALES LAPANGAN ===
-function bukaModalAksesSales() {
+async function tarikAksesSalesCloud(notif = false) {
+  if (!cloudURL || !navigator.onLine) return;
+  try {
+    const txt = await httpGetText(`${cloudURL}?tabel=Akses_Sales`);
+    const baris = txt.trim().split(/\r?\n/).filter(l => l.split(';').length >= 3);
+    if (baris.length > 0) {
+      const hasil = baris.map(b => {
+        const c = b.split(';');
+        return {
+          nama: (c[0] || '').trim(),
+          pin: (c[1] || '').trim(),
+          status: (c[2] || 'AKTIF').trim().toUpperCase()
+        };
+      }).filter(x => x.nama && x.nama.toUpperCase() !== 'OWNER');
+      localStorage.setItem('pos_akses_sales', JSON.stringify(hasil));
+      if (notif) tampilToast(`✅ Berhasil memuat ${hasil.length} akun sales dari Cloud!`);
+    }
+  } catch (e) {
+    if (notif) tampilToast('⚠️ Gagal menarik data akses sales.');
+  }
+}
+
+async function bukaModalAksesSales(sudahTarik = false) {
   const listAkses = JSON.parse(localStorage.getItem('pos_akses_sales') || '[]');
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:95%; max-width:480px; max-height:82dvh; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:11px; color:#f8fafc;">
       <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
         <h3 style="font-size:15px; font-weight:800; color:#fcd34d;">🔐 Kontrol Akses & Lokasi Sales</h3>
-        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="tarikAksesSalesCloud(true).then(() => bukaModalAksesSales(true))" style="background:#0284c7; color:white; border:none; border-radius:6px; padding:4px 9px; font-weight:bold; font-size:11px; cursor:pointer;">🔄 Sync</button>
+          <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+        </div>
       </div>
 
       <!-- Tombol Pantau GPS Realtime & Riwayat Kunjungan Sales -->
@@ -1610,8 +1729,15 @@ function bukaModalAksesSales() {
       </div>
     </div>
   `);
-}
 
+  // Otomatis sinkron dari cloud di latar belakang saat modal pertama kali dibuka
+  if (!sudahTarik && cloudURL && navigator.onLine && antreanCloud.length === 0) {
+    await tarikAksesSalesCloud(false);
+    if (document.getElementById('inpNamaSalesKelola')) {
+      bukaModalAksesSales(true);
+    }
+  }
+}
 
 function simpanAksesSalesCloud() {
   const nama = document.getElementById('inpNamaSalesKelola').value.trim();
@@ -1629,8 +1755,9 @@ function simpanAksesSalesCloud() {
   if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
   uploadAntreanCloud(false);
   tampilToast(`✅ Akses ${nama} (${status}) diperbarui!`);
-  bukaModalAksesSales();
+  bukaModalAksesSales(true);
 }
+
 // === PANTAU POSISI REALTIME SALES LAPANGAN DI APLIKASI PUSAT ===
 async function bukaModalPantauSales() {
   if (!cloudURL) { tampilToast('URL Cloud belum diatur!'); return; }

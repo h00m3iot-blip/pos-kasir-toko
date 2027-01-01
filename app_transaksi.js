@@ -340,10 +340,9 @@ window.addEventListener('online', () => {
 async function tarikSemuaMasterCloud() {
   if (!cloudURL) { bukaModalSetting(); return; }
   try {
+    // 1. Tarik Produk
     const textP = await httpGetText(`${cloudURL}?tabel=Produk`);
-    //const barisP = textP.trim().split('\n').filter(l => l.includes(';'));
-    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8);
-
+    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8 && !l.startsWith('MBR;'));
     if (barisP.length > 0) {
       daftarProduk = barisP.map(b => {
         const c = b.split(';');
@@ -365,20 +364,94 @@ async function tarikSemuaMasterCloud() {
       renderKategori();
       renderProduk();
     }
+
+    // 2. Tarik Member
     const textM = await httpGetText(`${cloudURL}?tabel=Member`);
-    const barisM = textM.trim().split('\n').filter(l => l.includes(';'));
+    const barisM = textM.trim().split(/\r?\n/).filter(l => l.includes(';'));
     if (barisM.length > 0) {
       daftarMember = barisM.map(b => {
         const c = b.split(';');
         return {
-          id: c[0], nama: c[1], noWA: c[2] || '-', level: c[3] || 'ECER',
-          poin: Number(c[4] || 0), limitPiutang: Number(c[5] || 0), sisaPiutang: Number(c[6] || 0)
+          id: (c[0] || '').trim(),
+          nama: (c[1] || '').trim(),
+          noWA: (c[2] || '-').trim(),
+          level: (c[3] || 'ECER').trim(),
+          poin: Number(c[4] || 0),
+          limitPiutang: Number(c[5] || 0),
+          sisaPiutang: Number(c[6] || 0)
         };
-      });
+      }).filter(m => m.id && m.nama);
       localStorage.setItem('pos_member', JSON.stringify(daftarMember));
       renderDropdownMember();
     }
-    tampilToast(`Sync berhasil (${daftarProduk.length} produk, ${daftarMember.length} member)`);
+
+    // 3. Tarik Supplier
+    const textS = await httpGetText(`${cloudURL}?tabel=Supplier`);
+    const barisS = textS.trim().split(/\r?\n/).filter(l => l.includes(';'));
+    if (barisS.length > 0) {
+      daftarSupplier = barisS.map(b => {
+        const c = b.split(';');
+        return {
+          id: (c[0] || '').trim(),
+          nama: (c[1] || '').trim(),
+          wa: (c[2] || '-').trim(),
+          alamat: (c[3] || '-').trim()
+        };
+      }).filter(s => s.nama);
+      localStorage.setItem('pos_supplier', JSON.stringify(daftarSupplier));
+    }
+
+    // 4. Tarik Hutang & Piutang Aktif (Hanya jika tidak ada antrean lokal tertunda)
+    if (antreanCloud.length === 0) {
+      const textHP = await httpGetText(`${cloudURL}?tabel=Hutang_Piutang`);
+      const barisHP = textHP.trim().split(/\r?\n/).filter(l => l.includes('|') || l.includes(';'));
+      if (barisHP.length > 0) {
+        daftarHutangPiutang = barisHP.map(line => {
+          const sep = line.includes('|') ? '|' : ';';
+          const c = line.split(sep).map(s => s.trim());
+          return {
+            waktu: c[0] || '-',
+            jenis: (c[1] || 'PIUTANG').toUpperCase(),
+            nama_pihak: c[2] || 'Umum',
+            total: Number(c[3] || 0),
+            dibayar: Number(c[4] || 0),
+            sisa: Number(c[5] || 0),
+            jatuh_tempo: c[6] || '-',
+            status: (c[7] || 'BELUM LUNAS').toUpperCase()
+          };
+        }).filter(x => x.jenis !== 'JENIS' && x.status !== 'LUNAS');
+        localStorage.setItem('pos_hp', JSON.stringify(daftarHutangPiutang));
+      }
+
+      // 5. Tarik Pengeluaran Terbaru & Gabungkan Tanpa Duplikat ID
+      const textE = await httpGetText(`${cloudURL}?tabel=Pengeluaran`);
+      const barisE = textE.trim().split(/\r?\n/).filter(l => l.includes('|'));
+      if (barisE.length > 0) {
+        const logLokal = JSON.parse(localStorage.getItem('pos_log_exp') || '[]');
+        const petaExp = new Map();
+        logLokal.forEach(x => petaExp.set(x.id || (x.waktu + x.ket), x));
+
+        barisE.forEach(line => {
+          const c = line.split('|');
+          const idExp = (c[1] || '').trim() || (c[0] + c[2]);
+          petaExp.set(idExp, {
+            waktu: (c[0] || '').trim(),
+            id: idExp,
+            ket: (c[2] || '-').trim(),
+            nominal: Number(c[3] || 0),
+            sumber: (c[4] || 'KAS').trim(),
+            kasir: 'Cloud'
+          });
+        });
+
+        const hasilGabung = Array.from(petaExp.values())
+          .sort((a, b) => String(a.waktu).localeCompare(String(b.waktu)))
+          .slice(-200);
+        localStorage.setItem('pos_log_exp', JSON.stringify(hasilGabung));
+      }
+    }
+
+    tampilToast(`Sync berhasil (${daftarProduk.length} produk, ${daftarMember.length} member, ${daftarSupplier.length} supplier)`);
   } catch (e) {
     tampilToast('Gagal sync cloud.');
   }

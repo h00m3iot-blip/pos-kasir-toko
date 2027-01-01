@@ -187,11 +187,13 @@ function simpanSetting() {
   localStorage.setItem('pos_sys_cfg', JSON.stringify(sysCfg));
 
   // Sinkronkan PIN Owner baru ke Google Sheets agar otomatis berlaku di semua HP Sales
+  // Sinkronkan PIN Owner baru ke Google Sheets tanpa menghapus daftar PIN Sales yang sudah ada
   if (cloudURL) {
+    const tersimpanSales = JSON.parse(localStorage.getItem('pos_akses_sales') || '[]');
     const listAksesDenganOwner = [
       { nama: 'OWNER', pin: pinOwner, status: 'OWNER' },
-      ...(typeof daftarAksesSales !== 'undefined' && Array.isArray(daftarAksesSales)
-        ? daftarAksesSales.filter(x => String(x.nama || '').trim().toUpperCase() !== 'OWNER')
+      ...(Array.isArray(tersimpanSales)
+        ? tersimpanSales.filter(x => String(x.nama || '').trim().toUpperCase() !== 'OWNER')
         : [])
     ];
     antreanCloud.push({
@@ -201,6 +203,7 @@ function simpanSetting() {
     if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
     uploadAntreanCloud(false);
   }
+
 
   terapkanPengaturanTampilan();
   renderKeranjang();
