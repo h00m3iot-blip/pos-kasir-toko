@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pos-kasir-offline-v3.2';
+const CACHE_NAME = 'pos-kasir-offline-v3.3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS_TO_CACHE = [
   './owner.html',
   './tailwind.css',
   './manifest.json',
+  './logo-pos.png',
   './app_config.js',
   './app_kasir.js',
   './app_transaksi.js',
