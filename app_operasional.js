@@ -854,35 +854,91 @@ async function bukaModalTutupShift(sudahSync = false) {
 
   const hr = waktuSekarang().slice(0, 10);
   const trx = riwayatTransaksi.filter(r => String(r.waktu || '').startsWith(hr));
-  const tunai = trx.filter(r => String(r.metode).includes('TUNAI')).reduce((a, b) => a + Number(b.total || 0), 0);
-  const qris = trx.filter(r => String(r.metode).includes('QRIS')).reduce((a, b) => a + Number(b.total || 0), 0);
+
+  let tunai = 0, qris = 0;
+  trx.forEach(r => {
+    const met = String(r.metode || '').toUpperCase();
+    if (met.startsWith('SPLIT')) {
+      const mT = met.match(/T:(\d+)/);
+      const mQ = met.match(/Q:(\d+)/);
+      tunai += mT ? Number(mT[1]) : 0;
+      qris  += mQ ? Number(mQ[1]) : 0;
+    } else if (met.includes('TUNAI')) {
+      tunai += Number(r.total || 0);
+    } else if (met.includes('QRIS')) {
+      qris += Number(r.total || 0);
+    }
+  });
+
+  const tersimpanModalHari = localStorage.getItem('pos_modal_laci_' + hr);
+  const modalAwal = (tersimpanModalHari !== null)
+    ? Number(tersimpanModalHari)
+    : Number(sysCfg.modalAwalDefault || 0);
+
   const piutangMasuk = Number(localStorage.getItem('pos_piutang_masuk_' + hr) || 0);
   const hutangKeluar = Number(localStorage.getItem('pos_hutang_keluar_' + hr) || 0);
-  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(x => String(x.waktu || '').startsWith(hr));
+
+  // Hanya potong pengeluaran yang diambil dari KAS Laci (bukan transfer BANK)
+  const logExpHr = JSON.parse(localStorage.getItem('pos_log_exp') || '[]').filter(
+    x => String(x.waktu || '').startsWith(hr) && String(x.sumber || 'KAS').toUpperCase() === 'KAS'
+  );
   const exp = logExpHr.reduce((a, b) => a + Number(b.nominal || 0), 0);
-  const kas = Math.max(0, tunai + piutangMasuk - hutangKeluar - exp);
+  const kas = Math.max(0, modalAwal + tunai + piutangMasuk - hutangKeluar - exp);
   const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
 
-  window.__shiftData = { hr, jml: trx.length, tunai, qris, piutangMasuk, hutangKeluar, exp, kas, kasir: namaKasir };
+  window.__shiftData = { hr, jml: trx.length, modalAwal, tunai, qris, piutangMasuk, hutangKeluar, exp, kas, kasir: namaKasir };
 
   tampilkanModalHTML(`
     <div class="bg-slate-800 border border-slate-600 rounded-2xl w-full max-w-md p-5 space-y-3">
-      <div class="flex justify-between border-b border-slate-700 pb-2"><h2 class="font-bold text-emerald-300">🔒 Tutup Shift Kasir</h2><button onclick="tutupModal()">✕</button></div>
+      <div class="flex justify-between border-b border-slate-700 pb-2">
+        <h2 class="font-bold text-emerald-300">🔒 Tutup Shift Kasir</h2>
+        <button onclick="tutupModal()">✕</button>
+      </div>
+
+      <!-- Input Modal Awal Laci (Saldo Pembuka) -->
+      <div class="bg-slate-900/80 border border-sky-500/40 p-2.5 rounded-xl flex justify-between items-center gap-2">
+        <label class="text-xs text-sky-300 font-bold">💰 Modal Awal Laci (Rp):</label>
+        <input id="inpModalAwalLaci" type="number" value="${modalAwal}" oninput="hitungUlangKasShift()"
+          placeholder="0"
+          class="w-36 bg-slate-950 border border-slate-600 rounded-lg px-2.5 py-1 text-right text-sm font-extrabold text-sky-300 outline-none" />
+      </div>
+
       <div class="bg-slate-900 p-3 rounded-xl text-xs space-y-1">
         <div class="flex justify-between"><span>Tanggal:</span><b>${hr}</b></div>
         <div class="flex justify-between"><span>Kasir Bertugas:</span><b class="text-sky-300">${escHtml(namaKasir)}</b></div>
         <div class="flex justify-between"><span>Jumlah Nota:</span><b>${trx.length}</b></div>
-        <div class="flex justify-between"><span>Omzet Tunai:</span><b class="text-emerald-400">${fmtRp(tunai)}</b></div>
-        <div class="flex justify-between"><span>Omzet QRIS:</span><b class="text-sky-400">${fmtRp(qris)}</b></div>
+        <div class="flex justify-between"><span>Omzet Tunai (incl. Split):</span><b class="text-emerald-400">+${fmtRp(tunai)}</b></div>
+        <div class="flex justify-between"><span>Omzet QRIS (incl. Split):</span><b class="text-sky-400">${fmtRp(qris)}</b></div>
         <div class="flex justify-between"><span>Terima Piutang Tunai:</span><b class="text-amber-300">+${fmtRp(piutangMasuk)}</b></div>
         <div class="flex justify-between"><span>Bayar Hutang Tunai:</span><b class="text-rose-400">-${fmtRp(hutangKeluar)}</b></div>
-        <div class="flex justify-between"><span>Pengeluaran:</span><b class="text-rose-400">-${fmtRp(exp)}</b></div>
-        <div class="flex justify-between border-t border-slate-700 pt-1 text-sm"><span>Kas Laci Sistem:</span><b class="text-amber-400">${fmtRp(kas)}</b></div>
+        <div class="flex justify-between"><span>Pengeluaran Kas Laci:</span><b class="text-rose-400">-${fmtRp(exp)}</b></div>
+        <div class="flex justify-between border-t border-slate-700 pt-1 text-sm">
+          <span>Kas Laci Sistem:</span><b id="lblKasSistemShift" class="text-amber-400">${fmtRp(kas)}</b>
+        </div>
       </div>
-      <input id="inpKasFisik" type="number" value="${kas}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-lg font-bold" />
+
+      <div>
+        <label class="text-xs text-slate-400">Uang Fisik di Laci Sekarang (Rp):</label>
+        <input id="inpKasFisik" type="number" value="${kas}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-lg font-bold mt-1" />
+      </div>
       <button onclick="simpanTutupShift()" class="w-full bg-emerald-600 py-3 rounded-xl font-bold text-sm">✅ Simpan & Cetak Tutup Shift</button>
     </div>
   `);
+}
+
+function hitungUlangKasShift() {
+  const d = window.__shiftData;
+  if (!d) return;
+  const modalBaru = Math.max(0, Number(document.getElementById('inpModalAwalLaci')?.value || 0));
+  localStorage.setItem('pos_modal_laci_' + d.hr, String(modalBaru));
+
+  d.modalAwal = modalBaru;
+  d.kas = Math.max(0, modalBaru + d.tunai + d.piutangMasuk - d.hutangKeluar - d.exp);
+
+  const lbl = document.getElementById('lblKasSistemShift');
+  if (lbl) lbl.textContent = fmtRp(d.kas);
+  const inpFisik = document.getElementById('inpKasFisik');
+  if (inpFisik) inpFisik.value = d.kas;
 }
 
 async function simpanTutupShift() {
@@ -894,14 +950,12 @@ async function simpanTutupShift() {
   const namaKasir = (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir 1');
   const fmtAngka = (n) => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('id-ID');
 
-  // 1. Catat ke tab Jurnal Google Sheets lengkap dengan nama kasir
   antreanCloud.push({
     tabel: 'Jurnal', tanggal: waktu, no_bukti: noBukti,
-    keterangan: `Closing Shift [${namaKasir}] (Fisik: Rp${fmtAngka(f)} | Selisih: Rp${fmtAngka(selisih)})`,
+    keterangan: `Closing Shift [${namaKasir}] (Modal: Rp${fmtAngka(d.modalAwal)} | Fisik: Rp${fmtAngka(f)} | Selisih: Rp${fmtAngka(selisih)})`,
     kode_akun: '1-101', nama_akun: 'Kas Laci Tunai', debit: 0, kredit: 0
   });
 
-  // 2. Catat rekap ke tab Tutup_Shift
   antreanCloud.push({
     tabel: 'Tutup_Shift', waktu: waktu, tanggal: d.hr, jml_trx: d.jml,
     omzet_tunai: d.tunai, omzet_qris: d.qris, pengeluaran: d.exp,
@@ -916,14 +970,15 @@ async function simpanTutupShift() {
   try {
     if (typeof cetakStrukTutupShift === 'function') {
       await cetakStrukTutupShift({
-        noBukti, waktu, kasir: namaKasir, jml: d.jml, tunai: d.tunai,
-        qris: d.qris, exp: d.exp, kas: d.kas, fisik: f, selisih
+        noBukti, waktu, kasir: namaKasir, jml: d.jml, modalAwal: d.modalAwal,
+        tunai: d.tunai, qris: d.qris, exp: d.exp, kas: d.kas, fisik: f, selisih
       });
     }
   } catch (e) {}
 
   uploadAntreanCloud(false);
 }
+
 
 function bukaDashboardOwner() {
   tampilkanModalHTML(`

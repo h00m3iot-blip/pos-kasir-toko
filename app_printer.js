@@ -460,12 +460,21 @@ async function cetakStrukTutupShift(dataShift) {
 
   let isi = garis + '\n';
   isi += barisStruk('No Bukti', dataShift.noBukti) + '\n';
-    isi += 'Waktu: ' + dataShift.waktu + '\n';
+  isi += 'Waktu: ' + dataShift.waktu + '\n';
   isi += 'Kasir: ' + (dataShift.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')) + '\n';
   isi += garis + '\n';
   isi += barisStruk('Jumlah Nota', dataShift.jml + ' Trx') + '\n';
+  if (Number(dataShift.modalAwal || 0) > 0) {
+    isi += barisStruk('Modal Awal', rp(dataShift.modalAwal)) + '\n';
+  }
   isi += barisStruk('Omzet Tunai', rp(dataShift.tunai)) + '\n';
   isi += barisStruk('Omzet QRIS', rp(dataShift.qris)) + '\n';
+  if (Number(dataShift.piutangMasuk || 0) > 0) {
+    isi += barisStruk('Terima Piutang', '+' + rp(dataShift.piutangMasuk)) + '\n';
+  }
+  if (Number(dataShift.hutangKeluar || 0) > 0) {
+    isi += barisStruk('Bayar Hutang', '-' + rp(dataShift.hutangKeluar)) + '\n';
+  }
   isi += barisStruk('Pengeluaran', '-' + rp(dataShift.exp)) + '\n';
   isi += garis + '\n';
   isi += barisStruk('KAS SISTEM', rp(dataShift.kas)) + '\n';

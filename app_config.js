@@ -8,8 +8,10 @@ let sysCfg = JSON.parse(localStorage.getItem('pos_sys_cfg') || 'null') || {
   pembulatan: 0,
   feedStruk: 4,
   tema: 'DARK',
-  kolomProduk: 4
+  kolomProduk: 4,
+  modalAwalDefault: 0
 };
+
 let daftarProduk = JSON.parse(localStorage.getItem('pos_produk') || '[]');
 let daftarMember = JSON.parse(localStorage.getItem('pos_member') || '[]');
 let daftarSupplier = JSON.parse(localStorage.getItem('pos_supplier') || '[]');
@@ -72,6 +74,39 @@ function updateBadgeAntrean() {
 }
 
 function bukaModalSetting() {
+  if (!cloudURL) {
+    tampilkanIsiModalSetting();
+    return;
+  }
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:92%; max-width:360px; padding:18px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px; margin-bottom:12px;">
+        <h3 style="font-size:16px; font-weight:800; color:#fcd34d;">🔒 PIN Owner - Pengaturan</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <input id="inpPinSettingOwner" type="password" inputmode="numeric" placeholder="Masukkan PIN Owner..."
+        onkeydown="if(event.key==='Enter') cekPinBukaSetting()"
+        style="width:100%; background:#0f172a; border:1px solid #475569; border-radius:10px; padding:10px 12px; font-size:16px; text-align:center; letter-spacing:4px; color:#ffffff; outline:none; margin-bottom:12px;" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button onclick="cekPinBukaSetting()" style="background:#d97706; color:white; border:none; border-radius:10px; padding:10px; font-weight:800; font-size:13px; cursor:pointer;">Buka Setting</button>
+        <button onclick="tutupModal()" style="background:#475569; color:white; border:none; border-radius:10px; padding:10px; font-weight:bold; font-size:13px; cursor:pointer;">Batal</button>
+      </div>
+    </div>
+  `);
+  setTimeout(() => document.getElementById('inpPinSettingOwner')?.focus(), 50);
+}
+
+function cekPinBukaSetting() {
+  const pinIn = (document.getElementById('inpPinSettingOwner')?.value || '').trim();
+  if (pinIn !== pinOwner) {
+    tampilToast('⛔ PIN Owner salah!');
+    return;
+  }
+  tampilkanIsiModalSetting();
+}
+
+function tampilkanIsiModalSetting() {
   tampilkanModalHTML(`
     <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; width:95%; max-width:640px; max-height:80dvh; display:flex; flex-direction:column; color:#f8fafc; overflow:hidden;">
       
@@ -120,6 +155,10 @@ function bukaModalSetting() {
               <option value="5" ${sysCfg.kolomProduk==5?'selected':''}>5 Kolom</option>
             </select>
           </div>
+          <div>
+            <label class="text-emerald-400">Modal Awal Laci Default (Rp):</label>
+            <input id="inpModalAwalDefault" type="number" value="${sysCfg.modalAwalDefault || 0}" placeholder="0" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" />
+          </div>
           <div class="md:col-span-2"><label class="text-slate-400">URL Web App Google Apps Script:</label><input id="inpCloudURL" value="${escHtml(cloudURL)}" class="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm mt-1" /></div>
         </div>
 
@@ -154,7 +193,7 @@ function bukaModalSetting() {
         </div>
       </div>
 
-      <!-- Tombol Simpan Terkunci di Bawah (Selalu Terlihat & Tidak Tertutup Tombol Navigasi HP) -->
+      <!-- Tombol Simpan Terkunci di Bawah -->
       <div style="padding:12px 16px; border-top:1px solid #334155; background:#0f172a; flex-shrink:0;">
         <button type="button" onclick="simpanSetting()" style="width:100%; background:#059669; color:white; border:none; border-radius:10px; padding:11px; font-weight:800; font-size:14px; cursor:pointer;">
           💾 Simpan & Sync Data
@@ -164,6 +203,7 @@ function bukaModalSetting() {
     </div>
   `);
 }
+
 
 function simpanSetting() {
   namaToko = document.getElementById('inpNamaToko').value.trim() || 'TOKO FROZEN & SAYUR SEGAR';
@@ -177,6 +217,7 @@ function simpanSetting() {
     feedStruk: Number(document.getElementById('selFeedStruk').value || 4),
     tema: document.getElementById('selTemaLayar').value || 'DARK',
     kolomProduk: Number(document.getElementById('selKolomProduk').value || 4),
+    modalAwalDefault: Math.max(0, Number(document.getElementById('inpModalAwalDefault')?.value || 0)),
     alamatToko: (document.getElementById('inpAlamatToko')?.value || '').trim(),
     telpToko: (document.getElementById('inpTelpToko')?.value || '').trim(),
     footerNota: (document.getElementById('inpFooterNota')?.value || '').trim()
@@ -186,8 +227,6 @@ function simpanSetting() {
   localStorage.setItem('pos_cloud_url', cloudURL);
   localStorage.setItem('pos_sys_cfg', JSON.stringify(sysCfg));
 
-  // Sinkronkan PIN Owner baru ke Google Sheets agar otomatis berlaku di semua HP Sales
-  // Sinkronkan PIN Owner baru ke Google Sheets tanpa menghapus daftar PIN Sales yang sudah ada
   if (cloudURL) {
     const tersimpanSales = JSON.parse(localStorage.getItem('pos_akses_sales') || '[]');
     const listAksesDenganOwner = [
@@ -203,7 +242,6 @@ function simpanSetting() {
     if (typeof segarkanTombolUpload === 'function') segarkanTombolUpload();
     uploadAntreanCloud(false);
   }
-
 
   terapkanPengaturanTampilan();
   renderKeranjang();
