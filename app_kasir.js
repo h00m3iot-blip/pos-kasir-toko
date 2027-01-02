@@ -128,7 +128,6 @@ function tukarPoinDiskon() {
     return;
   }
 
-  // Jika sudah ditukar, klik ulang untuk membatalkan tukar poin
   if (potonganPoinAktif > 0) {
     potonganPoinAktif = 0;
     poinTerpakaiAktif = 0;
@@ -152,15 +151,53 @@ function tukarPoinDiskon() {
     return;
   }
 
-  // Batasi penukaran maksimal sesuai total belanja agar sisa poin member tidak hangus
   const maxPaketSaldo = Math.floor(saldoPoin / kelipatan);
   const maxPaketBelanja = Math.floor(totalKotor / (kelipatan * nilaiPerPoin));
-  const paketTukar = Math.min(maxPaketSaldo, Math.max(1, maxPaketBelanja));
+  const maxPaket = Math.min(maxPaketSaldo, Math.max(1, maxPaketBelanja));
+  const maxPoinBisaTukar = maxPaket * kelipatan;
 
-  poinTerpakaiAktif = paketTukar * kelipatan;
-  potonganPoinAktif = Math.min(totalKotor, poinTerpakaiAktif * nilaiPerPoin);
+  // Jika hanya bisa 1 paket kelipatan, langsung terapkan tanpa dialog
+  if (maxPaket === 1) {
+    terapkanTukarPoinSebagian(kelipatan, totalKotor, saldoPoin);
+    return;
+  }
 
-  tampilToast(`✅ Tukar ${poinTerpakaiAktif} poin = Diskon ${fmtRp(potonganPoinAktif)} (Klik lagi untuk batal)`);
+  // Jika saldo poin cukup untuk beberapa kelipatan, tampilkan pilihan jumlah poin yang ingin ditukar
+  const opsiPaket = [];
+  for (let p = 1; p <= Math.min(maxPaket, 6); p++) {
+    const jmlP = p * kelipatan;
+    opsiPaket.push(jmlP);
+  }
+  if (!opsiPaket.includes(maxPoinBisaTukar)) opsiPaket.push(maxPoinBisaTukar);
+
+  tampilkanModalHTML(`
+    <div style="background:#1e293b; border:2px solid #f59e0b; border-radius:16px; width:92%; max-width:380px; padding:18px; display:flex; flex-direction:column; gap:12px; color:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:8px;">
+        <h3 style="font-size:15px; font-weight:800; color:#fbbf24;">🎁 Tukar Poin Member</h3>
+        <button onclick="tutupModal()" style="background:#dc2626; color:white; border:none; border-radius:6px; padding:4px 10px; font-weight:bold;">✕</button>
+      </div>
+      <div style="font-size:12px; color:#cbd5e1;">
+        Member: <b>${escHtml(daftarMember[idx].nama)}</b><br/>
+        Saldo Poin: <b style="color:#34d399;">${saldoPoin} Poin</b> (1 Poin = ${fmtRp(nilaiPerPoin)})
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        ${opsiPaket.map(jmlP => `
+          <button type="button" onclick="terapkanTukarPoinSebagian(${jmlP}, ${totalKotor}, ${saldoPoin}); tutupModal();"
+            style="background:#0f172a; border:1px solid #f59e0b; border-radius:10px; padding:10px 8px; color:white; cursor:pointer; text-align:center;">
+            <div style="font-weight:800; font-size:13px; color:#fbbf24;">${jmlP} Poin</div>
+            <div style="font-size:11px; color:#34d399;">Potong ${fmtRp(Math.min(totalKotor, jmlP * nilaiPerPoin))}</div>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `);
+}
+
+function terapkanTukarPoinSebagian(jmlPoin, totalKotor, saldoPoin) {
+  const nilaiPerPoin = Math.max(1, Number(sysCfg.nilaiTukarPoin || 100));
+  poinTerpakaiAktif = jmlPoin;
+  potonganPoinAktif = Math.min(totalKotor, jmlPoin * nilaiPerPoin);
+  tampilToast(`✅ Tukar ${poinTerpakaiAktif} poin = Diskon ${fmtRp(potonganPoinAktif)} (Sisa saldo: ${saldoPoin - poinTerpakaiAktif} poin)`);
   renderKeranjang();
 }
 

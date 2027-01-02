@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pos-kasir-offline-v3';
+const CACHE_NAME = 'pos-kasir-offline-v3.2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

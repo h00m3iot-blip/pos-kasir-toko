@@ -262,6 +262,10 @@ function susunBytesStruk(struk) {
   });
 
   isi += garis + '\n';
+  if (Number(struk.potonganPoin || 0) > 0) {
+    isi += barisStruk('SUBTOTAL', 'Rp ' + rp(struk.subtotalKotor || (struk.total + struk.potonganPoin))) + '\n';
+    isi += barisStruk(`TUKAR POIN (${struk.poinDipakai || 0})`, '-Rp ' + rp(struk.potonganPoin)) + '\n';
+  }
   isi += barisStruk('TOTAL', 'Rp ' + rp(struk.total)) + '\n';
   isi += barisStruk('BAYAR', 'Rp ' + rp(struk.bayar)) + '\n';
   isi += barisStruk('KEMBALI', 'Rp ' + rp(struk.kembalian)) + '\n';
@@ -269,12 +273,12 @@ function susunBytesStruk(struk) {
   // Tampilkan poin hanya untuk Member & BUKAN transaksi TEMPO
   const isTempo = String(struk.metode || '').toUpperCase().includes('TEMPO');
   const isMember = struk.member && struk.member !== 'Umum';
-  if (isMember && !isTempo && (struk.poin > 0 || struk.totalPoin > 0)) {
+  if (isMember && !isTempo && (struk.poin > 0 || struk.totalPoin > 0 || struk.poinDipakai > 0)) {
     isi += garis + '\n';
-    isi += barisStruk('POIN DIDAPAT', '+' + (struk.poin || 0) + ' Poin') + '\n';
-    if (struk.totalPoin > 0) {
-      isi += barisStruk('TOTAL SALDO POIN', struk.totalPoin + ' Poin') + '\n';
+    if (struk.poin > 0) {
+      isi += barisStruk('POIN DIDAPAT', '+' + (struk.poin || 0) + ' Poin') + '\n';
     }
+    isi += barisStruk('SISA SALDO POIN', (struk.totalPoin || 0) + ' Poin') + '\n';
   }
 
   isi += garis + '\n';

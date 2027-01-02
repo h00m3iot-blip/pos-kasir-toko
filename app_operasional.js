@@ -1631,38 +1631,54 @@ function formatNomorWA(rawNo) {
   return no;
 }
 
-function kirimNotaKeWA(idxTampil) {
-  const r = (window.__riwayatTampil || [])[idxTampil];
-  if (!r) return;
-
-  // Cari otomatis nomor WA jika pelanggan terdaftar sebagai Member
-  const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(r.member || '').toLowerCase());
-  const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
-
+function susunTeksStrukWA(r) {
   const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
   const daftarItem = (r.items && r.items.length > 0)
     ? r.items.map(it => `• ${it.nama} (${it.qty}x ${rp(it.hargaSatuan)}) = *${rp(it.subtotal)}*`).join('\n')
     : `• ${r.rincianTeks || '-'}`;
 
-  const pesan =
+  const adaPotonganPoin = Number(r.potonganPoin || 0) > 0;
+  const subKotor = r.subtotalKotor || (Number(r.total || 0) + Number(r.potonganPoin || 0));
+  const barisSubtotalPoin = adaPotonganPoin
+    ? `Subtotal : ${rp(subKotor)}\nTukar Poin (${r.poinDipakai || 0}) : -${rp(r.potonganPoin)}\n`
+    : '';
+
+  const isTempo = String(r.metode || '').toUpperCase().includes('TEMPO');
+  const isMember = r.member && r.member !== 'Umum';
+  let infoPoinWA = '';
+  if (isMember && !isTempo && (r.poin > 0 || r.totalPoin > 0 || r.poinDipakai > 0)) {
+    if (r.poin > 0) infoPoinWA += `Poin Didapat    : +${r.poin} Poin\n`;
+    if (r.totalPoin !== undefined) infoPoinWA += `Sisa Saldo Poin : ${r.totalPoin} Poin\n`;
+  }
+
+  return (
     `*${namaToko.toUpperCase()}*\n` +
     `--------------------------------\n` +
-    `No Nota : ${r.idTrx}\n` +
-    `Tanggal : ${r.waktu}\n` +
-    `Kasir   : ${r.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')}\n` +
+    `No Nota  : ${r.idTrx}\n` +
+    `Tanggal  : ${r.waktu}\n` +
+    `Kasir    : ${r.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')}\n` +
     `Pelanggan: ${r.member}\n` +
-    `Metode  : ${r.metode}\n` +
+    `Metode   : ${r.metode}\n` +
     `--------------------------------\n` +
     `${daftarItem}\n` +
     `--------------------------------\n` +
-    `*TOTAL  : ${rp(r.total)}*\n` +
-    `Bayar   : ${rp(r.bayar || r.total)}\n` +
-    `Kembali : ${rp(r.kembalian || 0)}\n` +
-    (r.poin > 0 ? `Poin Didapat: +${r.poin} Poin\n` : '') +
+    `${barisSubtotalPoin}` +
+    `*TOTAL   : ${rp(r.total)}*\n` +
+    `Bayar    : ${rp(r.bayar || r.total)}\n` +
+    `Kembali  : ${rp(r.kembalian || 0)}\n` +
+    `${infoPoinWA}` +
     `--------------------------------\n` +
-    `Terima kasih telah berbelanja! 🙏`;
+    `Terima kasih telah berbelanja! 🙏`
+  );
+}
 
-  bukaDialogKirimWA(noDefault, pesan, 'Kirim Struk Digital ke WhatsApp');
+function kirimNotaKeWA(idxTampil) {
+  const r = (window.__riwayatTampil || [])[idxTampil];
+  if (!r) return;
+
+  const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(r.member || '').toLowerCase());
+  const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
+  bukaDialogKirimWA(noDefault, susunTeksStrukWA(r), 'Kirim Struk Digital ke WhatsApp');
 }
 
 function kirimTagihanHPKeWA(idxHP) {
@@ -1779,32 +1795,9 @@ function kirimStrukLangsungKeWA() {
 
   const mbr = daftarMember.find(m => m.nama.toLowerCase() === String(r.member || '').toLowerCase());
   const noDefault = (mbr && mbr.noWA && mbr.noWA !== '-') ? mbr.noWA : '';
-  const rp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
-
-  const daftarItem = (r.items || [])
-    .map(it => `• ${it.nama} (${it.qty}x ${rp(it.hargaSatuan)}) = *${rp(it.subtotal)}*`)
-    .join('\n');
-
-  const pesan =
-    `*${namaToko.toUpperCase()}*\n` +
-    `--------------------------------\n` +
-    `No Nota  : ${r.idTrx}\n` +
-    `Tanggal  : ${r.waktu}\n` +
-    `Kasir    : ${r.kasir || (typeof kasirAktif !== 'undefined' ? kasirAktif : 'Kasir')}\n` +
-    `Pelanggan: ${r.member}\n` +
-    `Metode   : ${r.metode}\n` +
-    `--------------------------------\n` +
-    `${daftarItem}\n` +
-    `--------------------------------\n` +
-    `*TOTAL   : ${rp(r.total)}*\n` +
-    `Bayar    : ${rp(r.bayar || r.total)}\n` +
-    `Kembali  : ${rp(r.kembalian || 0)}\n` +
-    (r.poin > 0 ? `Poin Didapat: +${r.poin} Poin\n` : '') +
-    `--------------------------------\n` +
-    `Terima kasih telah berbelanja! 🙏`;
-
-  bukaDialogKirimWA(noDefault, pesan, 'Kirim Struk Digital ke WhatsApp');
+  bukaDialogKirimWA(noDefault, susunTeksStrukWA(r), 'Kirim Struk Digital ke WhatsApp');
 }
+
 // === KONTROL KEAMANAN & PEMUTUS AKSES SALES LAPANGAN ===
 async function tarikAksesSalesCloud(notif = false) {
   if (!cloudURL || !navigator.onLine) return;

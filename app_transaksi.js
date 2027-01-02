@@ -168,8 +168,13 @@ async function prosesTransaksiSelesai() {
     });
     renderDropdownMember();
   }
+  const subtotalKotor = keranjang.reduce((a, b) => a + Number(b.subtotal || 0), 0);
   const struk = {
-    idTrx, waktu, kasir: namaKasir, member, metode: labelMet, items: [...keranjang], total,
+    idTrx, waktu, kasir: namaKasir, member, metode: labelMet, items: [...keranjang],
+    subtotalKotor,
+    poinDipakai: Number(poinTerpakaiAktif || 0),
+    potonganPoin: Number(potonganPoinAktif || 0),
+    total,
     bayar: (metodeAktif === 'TUNAI') ? bayar : total,
     kembalian: (metodeAktif === 'TUNAI') ? Math.max(0, bayar - total) : 0,
     poin: poinBaru,
@@ -758,7 +763,8 @@ setInterval(async () => {
   try {
     // 1. Tarik pembaruan stok & harga Produk
     const textP = await httpGetText(`${cloudURL}?tabel=Produk`);
-    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8);
+    const barisP = textP.trim().split(/\r?\n/).filter(l => l.split(';').length >= 8 && !l.startsWith('MBR;'));
+
     if (barisP.length > 0) {
       daftarProduk = barisP.map(b => {
         const c = b.split(';');
@@ -786,6 +792,22 @@ setInterval(async () => {
       }).filter(m => m.id && m.nama);
       localStorage.setItem('pos_member', JSON.stringify(daftarMember));
       if (typeof renderDropdownMember === 'function') renderDropdownMember();
+    }
+
+    // 3. Tarik pembaruan daftar Supplier
+    const textS = await httpGetText(`${cloudURL}?tabel=Supplier`);
+    const barisS = textS.trim().split(/\r?\n/).filter(l => l.includes(';'));
+    if (barisS.length > 0) {
+      daftarSupplier = barisS.map(b => {
+        const c = b.split(';');
+        return {
+          id: (c[0] || '').trim(),
+          nama: (c[1] || '').trim(),
+          wa: (c[2] || '-').trim(),
+          alamat: (c[3] || '-').trim()
+        };
+      }).filter(s => s.nama);
+      localStorage.setItem('pos_supplier', JSON.stringify(daftarSupplier));
     }
   } catch (e) {}
 }, 120000);
